@@ -308,12 +308,24 @@ export class ViagensComponent implements OnInit, OnDestroy {
     return date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
   }
 
+  /**
+   * Abre a listagem do menu no endereço dele (/viagens/<slug>/; "Todas" é
+   * /viagens/). Antes o filtro só trocava a lista na tela e a URL, o título,
+   * o canonical e o menu ativo do cabeçalho continuavam os da categoria
+   * anterior. A seleção em si é feita por updateSelectedCategory(), a partir
+   * da URL. Sem rolar para o topo: o visitante continua nos filtros.
+   */
   selectCategory(cat: CategoryFilter) {
-    if (cat.id !== this.selectedMenuId) {
-      this.currentPage = 1;
-    }
-    this.selectedMenuId = cat.id;
-    this.selectedCategory = cat.label;
+    const route = cat.id ? this.categoryRoute(cat.id) : '/viagens';
+    if (!route) return;
+    void this.router.navigateByUrl(route, { scroll: 'manual' });
+  }
+
+  /** Rota do menu ("/viagens/<slug>"), ou '' se o menu não existe mais. */
+  private categoryRoute(menuId: string): string {
+    const link = this.siteContentService.getCurrentHeaderLinks().find(l => l.id === menuId);
+    const slug = link ? slugFromHeaderRoute(link.route) : '';
+    return slug ? `/viagens/${slug}` : '';
   }
 
   useFallbackImage(event: Event) {
