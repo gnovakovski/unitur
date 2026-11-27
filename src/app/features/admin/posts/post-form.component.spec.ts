@@ -1,6 +1,6 @@
 import { FormBuilder } from '@angular/forms';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { PostFormComponent } from './post-form.component';
 
 describe('PostFormComponent imagem de compartilhamento', () => {
@@ -59,5 +59,77 @@ describe('PostFormComponent imagem de compartilhamento', () => {
     await component.onSubmit();
     expect(posts.createPost).not.toHaveBeenCalled();
     expect(router.navigate).toHaveBeenCalledWith(['/admin/posts']);
+  });
+});
+
+describe('PostFormComponent viagens relacionadas excluídas', () => {
+  const posts = { createPost: vi.fn(), updatePost: vi.fn(), getPost: vi.fn() };
+  const trips = { getTrips: vi.fn() };
+  const router = { navigate: vi.fn() };
+  const route = { snapshot: { paramMap: { get: () => '12795' } } };
+  const page = (ids: number[]) => ({ data: ids.map(id => ({ id, title: `Viagem ${id}` })) });
+  // Post do blog com 3 viagens relacionadas, das quais só a 30 ainda existe.
+  const savedPost = {
+    id: 12795, title: '5 milagres eucarísticos', slug: '5-milagres', excerpt: 'Resumo do post',
+    content: 'Conteúdo de um post de teste com detalhes de viagens e destinos turísticos.',
+    categoryId: 1, tags: [], relatedTrips: [10, 20, 30], status: 'published', author: { id: 1, name: 'Unitur' }
+  };
+  let component: PostFormComponent;
+
+  function create() {
+    component = new PostFormComponent(new FormBuilder(), posts as never,
+      { getAllCategories: () => of([]) } as never, trips as never, {} as never,
+      router as never, route as never, { markForCheck: vi.fn() } as never);
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    posts.getPost.mockReturnValue(of(savedPost));
+    posts.updatePost.mockReturnValue(of({ id: 12795 }));
+  });
+
+  it('não conta as excluídas nas 3 permitidas e libera as outras viagens', () => {
+    // Cache local desatualizado (ainda com a 10), depois a leitura do Firestore.
+    trips.getTrips.mockReturnValue(of(page([10, 30, 40]), page([30, 40])));
+    create();
+    component.ngOnInit();
+
+    expect(component.selectedRelatedTripIds).toEqual([30]);
+    expect(component.deletedRelatedTrips).toBe(2);
+    expect(component.canSelectRelatedTrip(40)).toBe(true);
+    expect(component.postForm.dirty).toBe(false);
+  });
+
+  it('também limpa quando as viagens chegam depois do post', () => {
+    const firestore = new Subject<ReturnType<typeof page>>();
+    trips.getTrips.mockReturnValue(firestore);
+    create();
+    component.ngOnInit();
+    expect(component.selectedRelatedTripIds).toEqual([10, 20, 30]);
+
+    firestore.next(page([30, 40]));
+    firestore.complete();
+    expect(component.selectedRelatedTripIds).toEqual([30]);
+    expect(component.deletedRelatedTrips).toBe(2);
+  });
+
+  it('mantém a seleção quando a leitura das viagens falha', () => {
+    // O serviço troca o erro do Firestore por uma lista vazia.
+    trips.getTrips.mockReturnValue(of(page([10, 30]), page([])));
+    create();
+    component.ngOnInit();
+
+    expect(component.selectedRelatedTripIds).toEqual([10, 20, 30]);
+    expect(component.deletedRelatedTrips).toBe(0);
+  });
+
+  it('grava só as viagens que existem ao salvar', async () => {
+    trips.getTrips.mockReturnValue(of(page([30, 40])));
+    create();
+    component.ngOnInit();
+    component.toggleRelatedTrip(40);
+    await component.onSubmit();
+
+    expect(posts.updatePost.mock.calls[0][1].relatedTrips).toEqual([30, 40]);
   });
 });

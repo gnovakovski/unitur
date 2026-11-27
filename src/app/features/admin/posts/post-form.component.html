@@ -189,6 +189,12 @@
             }
           </div>
           <span class="af-hint">{{ selectedRelatedTripIds.length }}/3 selecionadas</span>
+          @if (deletedRelatedTrips > 0) {
+            <span class="af-hint">
+              {{ deletedRelatedTrips === 1 ? '1 viagem relacionada a este post foi excluída do site e saiu' : deletedRelatedTrips + ' viagens relacionadas a este post foram excluídas do site e saíram' }}
+              da seleção. Salve o post para gravar a correção.
+            </span>
+          }
         </div>
 
         <div class="af-card">

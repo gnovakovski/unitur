@@ -49,6 +49,11 @@ export class PostFormComponent extends UnsavedFormBase implements OnInit {
 
   categories: Category[] = [];
   trips: Trip[] = [];
+  /** Viagens relacionadas a este post que foram excluídas e saíram da seleção. */
+  deletedRelatedTrips = 0;
+  /** Ids de todas as viagens cadastradas (null até o Firestore responder). */
+  private tripCatalogIds: Set<number> | null = null;
+  private postLoaded = false;
   loading = false;
   saving = false;
   savingStep = '';
@@ -146,6 +151,8 @@ export class PostFormComponent extends UnsavedFormBase implements OnInit {
         });
         this.loadedOgImage = post.ogImage || '';
         this.postForm.markAsPristine();
+        this.postLoaded = true;
+        this.dropDeletedRelatedTrips();
         this.loading = false;
         this.cdr.markForCheck();
       },
@@ -169,13 +176,47 @@ export class PostFormComponent extends UnsavedFormBase implements OnInit {
   }
 
   loadTrips() {
-    this.tripService.getTrips({ limit: 100 }).subscribe({
+    // Índice leve (id, título...) e não as viagens inteiras: aqui só se escolhe
+    // pelo título. O limite cobre o catálogo todo, senão uma viagem que ficasse
+    // de fora seria tratada como excluída em dropDeletedRelatedTrips().
+    let latest: Trip[] = [];
+    this.tripService.getTrips({ light: true, limit: 1000 }).subscribe({
       next: (response) => {
+        latest = response.data;
         this.trips = response.data;
         this.cdr.markForCheck();
       },
-      error: (err) => console.error('Erro ao carregar viagens', err)
+      error: (err) => console.error('Erro ao carregar viagens', err),
+      complete: () => {
+        // A última leitura é a do Firestore (a primeira é o cache local). Vazia
+        // quer dizer que a leitura falhou (o serviço troca o erro por []): aí
+        // não dá para afirmar que alguma viagem foi excluída.
+        if (!latest.length) return;
+        this.tripCatalogIds = new Set(latest.map(trip => Number(trip.id)));
+        this.dropDeletedRelatedTrips();
+      }
     });
+  }
+
+  /**
+   * Tira da seleção as viagens relacionadas que foram excluídas do site.
+   *
+   * O post guarda só os ids. Quando uma viagem é excluída, o id continua no
+   * post: contava nas 3 permitidas, mas não aparecia marcado na lista. O post
+   * ficava com "3/3 selecionadas", uma viagem marcada e as demais bloqueadas.
+   * A correção fica gravada quando o post é salvo. Até lá o blog já não as
+   * exibe, porque só mostra viagens que existem.
+   */
+  private dropDeletedRelatedTrips() {
+    if (!this.tripCatalogIds || (this.isEditMode && !this.postLoaded)) return;
+    const catalog = this.tripCatalogIds;
+    const selected = this.selectedRelatedTripIds;
+    const kept = selected.filter(id => catalog.has(id));
+    if (kept.length === selected.length) return;
+    this.deletedRelatedTrips = selected.length - kept.length;
+    // Sem markAsDirty: é uma limpeza, não uma alteração feita pela pessoa.
+    this.postForm.get('relatedTrips')?.setValue(kept);
+    this.cdr.markForCheck();
   }
 
   get selectedRelatedTripIds(): number[] {
