@@ -18,8 +18,8 @@ describe('ViagemFormComponent anexo PDF', () => {
     uploads.uploadToEntity.mockReturnValue(of({ url: 'https://storage.example/compartilhamento.jpg' }));
     component = new ViagemFormComponent(new FormBuilder(), trips as never, uploads as never, {} as never,
       router as never, {} as never, { markForCheck: vi.fn() } as never, {} as never, {} as never);
-    component.tripForm.patchValue({ title: 'Viagem teste', menuIds: ['curadoria'], country: 'Brasil', period: 'Novembro',
-      startDate: '2026-11-22', price: 150, shortDescription: 'Chamada', description: 'Descrição' });
+    component.tripForm.patchValue({ title: 'Viagem teste', menuIds: ['curadoria'], country: 'Brasil', continent: 'brasil',
+      period: 'Novembro', startDate: '2026-11-22', price: 150, shortDescription: 'Chamada', description: 'Descrição' });
     component.selectedMenuIds.add('curadoria');
   });
 
@@ -100,5 +100,54 @@ describe('ViagemFormComponent anexo PDF', () => {
     await component.saveTrip();
     expect(trips.createTrip).toHaveBeenCalledTimes(1);
     expect(trips.updateTrip).toHaveBeenCalledWith(123, expect.objectContaining({ itineraryPdfUrl: 'https://storage.example/antigo.pdf' }), true);
+  });
+});
+
+describe('ViagemFormComponent cotação e continente', () => {
+  let component: ViagemFormComponent;
+  const trips = { createTrip: vi.fn(), updateTrip: vi.fn(), getTrip: vi.fn() };
+  const rates = { getCurrencyRate: vi.fn() };
+  const router = { navigate: vi.fn() };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    trips.createTrip.mockReturnValue(of({ id: 123 }));
+    rates.getCurrencyRate.mockReturnValue(of({ value: 6.21, updatedAt: null }));
+    component = new ViagemFormComponent(new FormBuilder(), trips as never, {} as never, rates as never,
+      router as never, {} as never, { markForCheck: vi.fn() } as never, {} as never, {} as never);
+    component.tripForm.patchValue({ title: 'México', menuIds: ['regulares'], country: 'México', continent: 'america-do-norte',
+      period: 'Maio', startDate: '2027-05-10', shortDescription: 'Chamada', description: 'Descrição',
+      // Sem o ngOnInit o preço não é calculado ao digitar; o saveTrip recalcula pela cotação.
+      foreignCurrency: 'USD', foreignPrice: 'US$ 4.290,00', price: 1 });
+    component.selectedMenuIds.add('regulares');
+  });
+
+  it('Grupo Unitur: grava o preço em reais pela cotação da Unitur', async () => {
+    await component.saveTrip();
+    expect(trips.createTrip.mock.calls[0][0]).toMatchObject({
+      uniturGroup: true, foreignPrice: 4290, price: 26640.9, foreignExchangeRate: 6.21
+    });
+  });
+
+  it('outra operadora: salva sem preço em reais e sem cotação', async () => {
+    component.tripForm.patchValue({ uniturGroup: false });
+    await component.saveTrip();
+    expect(component.isForeignOnly).toBe(true);
+    expect(component.foreignOnlyPriceLabel).toBe('US$ 4.290,00');
+    expect(trips.createTrip.mock.calls[0][0]).toMatchObject({
+      uniturGroup: false, foreignPrice: 4290, price: 0, foreignExchangeRate: null
+    });
+  });
+
+  it('outra operadora ainda exige o valor na moeda estrangeira', async () => {
+    component.tripForm.patchValue({ uniturGroup: false, foreignPrice: '' });
+    await component.saveTrip();
+    expect(trips.createTrip).not.toHaveBeenCalled();
+  });
+
+  it('exige o continente', async () => {
+    component.tripForm.patchValue({ continent: '' });
+    await component.saveTrip();
+    expect(trips.createTrip).not.toHaveBeenCalled();
   });
 });

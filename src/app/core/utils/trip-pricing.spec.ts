@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseForeignAmount } from './currency-format';
-import { computeTripPrice, formatTripBRL, formatTripForeign } from './trip-pricing';
+import { computeTripPrice, formatTripBRL, formatTripForeign, tripPriceLabels } from './trip-pricing';
 
 describe('parseForeignAmount', () => {
   it('lê o formato pt-BR completo', () => {
@@ -81,5 +81,34 @@ describe('computeTripPrice', () => {
 
   it('mostra "Consulte" quando não há preço algum', () => {
     expect(formatTripBRL(computeTripPrice({}, 5.46).brl)).toBe('Consulte');
+  });
+});
+
+describe('roteiro de outra operadora (uniturGroup: false)', () => {
+  const external = { price: 26640.9, foreignPrice: 4290, foreignCurrency: 'USD', foreignExchangeRate: 6.21, uniturGroup: false };
+
+  it('não converte pela cotação da Unitur', () => {
+    const resolved = computeTripPrice(external, 6.5);
+    expect(resolved.foreignOnly).toBe(true);
+    expect(resolved.brl).toBe(0);
+    expect(resolved.foreign).toBe(4290);
+  });
+
+  it('exibe só o valor na moeda estrangeira', () => {
+    expect(tripPriceLabels(computeTripPrice(external, 6.5))).toEqual({ price: 'US$ 4.290,00', foreignPrice: '' });
+    expect(tripPriceLabels(computeTripPrice({ ...external, foreignCurrency: 'EUR', foreignPrice: 3980 }, 6.62)))
+      .toEqual({ price: '€ 3.980,00', foreignPrice: '' });
+  });
+
+  it('viagem antiga sem o campo continua sendo convertida', () => {
+    const { uniturGroup: _ignored, ...legacy } = external;
+    const resolved = computeTripPrice(legacy, 6.5);
+    expect(resolved.foreignOnly).toBe(false);
+    expect(tripPriceLabels(resolved)).toEqual({ price: 'R$27.885,00', foreignPrice: 'US$ 4.290,00' });
+  });
+
+  it('sem moeda estrangeira, a opção não muda nada (preço em reais)', () => {
+    const resolved = computeTripPrice({ price: 3197, uniturGroup: false }, null);
+    expect(tripPriceLabels(resolved)).toEqual({ price: 'R$3.197,00', foreignPrice: '' });
   });
 });

@@ -23,6 +23,8 @@ import { srcsetForImage } from '../../core/utils/responsive-image';
 import { NewsletterSignupComponent } from '../../shared/components/newsletter-signup/newsletter-signup.component';
 import { compareHomeTripMenus } from '../../core/utils/trip-menu';
 import { tripLinkPath } from '../../core/utils/trip-scope';
+import { TRIP_CONTINENTS, tripContinent } from '../../core/utils/trip-continent';
+import { resolveBannerLink } from '../../core/utils/banner-link';
 import { SsrFetchCache } from '../../core/ssr/fetch-cache.browser';
 
 interface HomeTripCard {
@@ -73,7 +75,10 @@ interface HomeBannerSlide {
   srcset: string;
   /** Versões da arte mobile por largura ('' quando há um arquivo só). */
   mobileSrcset: string;
-  link?: string;
+  /** Caminho do site ou URL externa ('' = banner sem link). */
+  link: string;
+  /** Link para outro site: abre em nova aba. */
+  linkExternal: boolean;
   buttonText?: string;
 }
 
@@ -90,6 +95,8 @@ interface HomeCuradoriaCard {
 }
 
 interface HomeWorldCard {
+  /** Id do continente (vai no endereço: /viagens/?continente=<id>). */
+  id: string;
   name: string;
   icon: string;
   image: string;
@@ -126,8 +133,6 @@ export class HomeComponent implements OnInit, OnDestroy {
   /** Tags cadastradas, para resolver o badge de cada card por `tagId`. */
   tags: TripTag[] = [];
   searchDestination = '';
-  searchStartDate = '';
-  searchEndDate = '';
   private slideInterval: any;
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private readonly ssrFetchCache = inject(SsrFetchCache);
@@ -412,13 +417,20 @@ export class HomeComponent implements OnInit, OnDestroy {
     image.src = this.fallbackTripImage;
   }
 
+  /**
+   * Clique no banner com link do próprio site: navega sem recarregar a página.
+   * Ctrl/Cmd/Shift + clique e o botão do meio seguem o comportamento normal do
+   * navegador (nova aba/janela), porque o link tem `href` de verdade.
+   */
+  openBannerLink(event: MouseEvent, url: string) {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    void this.router.navigateByUrl(url);
+  }
+
   searchTrips() {
     this.router.navigate(['/viagens'], {
-      queryParams: {
-        destination: this.searchDestination || null,
-        startDate: this.searchStartDate || null,
-        endDate: this.searchEndDate || null
-      }
+      queryParams: { destination: this.searchDestination.trim() || null }
     });
   }
 
@@ -513,13 +525,15 @@ export class HomeComponent implements OnInit, OnDestroy {
           const imageUrlMobile = banner.imageUrlMobile ? this.normalizeImage(banner.imageUrlMobile) : '';
           const srcset = srcsetForImage(banner.imageSrcset, imageUrl);
           const mobileSrcset = imageUrlMobile ? srcsetForImage(banner.imageMobileSrcset, imageUrlMobile) : '';
+          const target = resolveBannerLink(banner.link);
           return {
             id: String(banner.id),
             imageUrl,
             imageUrlMobile,
             srcset,
             mobileSrcset,
-            link: banner.link || '',
+            link: target?.href || '',
+            linkExternal: !!target?.external,
             buttonText: banner.buttonText || ''
           };
         });
@@ -623,37 +637,40 @@ export class HomeComponent implements OnInit, OnDestroy {
     };
   }
 
+  /**
+   * "Unitur pelo Mundo": um card por continente que tem viagem ativa, na ordem
+   * de TRIP_CONTINENTS. O continente vem do cadastro da viagem (nas antigas,
+   * é deduzido pelo país). Viagem sem continente conhecido fica de fora.
+   */
   private mapWorldCards(trips: Trip[]): HomeWorldCard[] {
-    const cards = new Map<string, HomeWorldCard & { total: number }>();
+    const byContinent = new Map<string, { image: string; total: number }>();
 
-    trips.forEach(trip => {
-      const destination = (trip.country || trip.destination || '').trim();
-      if (!destination) {
-        return;
-      }
-
-      const key = this.normalizeTextKey(destination);
-      const existing = cards.get(key);
-
-      if (existing) {
-        existing.total += 1;
-        if (existing.image === this.fallbackTripImage && trip.mainImage) {
-          existing.image = this.normalizeImage(trip.mainImage);
+    for (const trip of trips) {
+      const id = tripContinent(trip);
+      if (!id) continue;
+      const entry = byContinent.get(id);
+      if (entry) {
+        entry.total += 1;
+        if (entry.image === this.fallbackTripImage && trip.mainImage) {
+          entry.image = this.normalizeImage(trip.mainImage);
         }
-        return;
+      } else {
+        byContinent.set(id, { image: this.normalizeImage(trip.mainImage), total: 1 });
       }
+    }
 
-      cards.set(key, {
-        name: destination,
-        icon: this.getDestinationIcon(destination),
-        image: this.normalizeImage(trip.mainImage),
-        // Sem frase genérica: se a viagem não tiver descrição, o card mostra só o nome do destino.
-        description: trip.shortDescription?.trim() || '',
-        total: 1
+    return TRIP_CONTINENTS
+      .filter(continent => byContinent.has(continent.id))
+      .map(continent => {
+        const { image, total } = byContinent.get(continent.id)!;
+        return {
+          id: continent.id,
+          name: continent.label,
+          icon: this.getDestinationIcon(continent.label),
+          image,
+          description: `${total} ${total === 1 ? 'roteiro' : 'roteiros'}`
+        };
       });
-    });
-
-    return Array.from(cards.values()).map(({ total, ...card }) => card);
   }
 
   private mapTestimonialCard(testimonial: Testimonial): HomeTestimonialCard {
@@ -681,15 +698,6 @@ export class HomeComponent implements OnInit, OnDestroy {
   private normalizeImage(value?: string): string {
     const image = String(value || '').trim();
     return image || this.fallbackTripImage;
-  }
-
-  private normalizeTextKey(value: string): string {
-    return value
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/\s+/g, ' ')
-      .trim();
   }
 
   private getDestinationIcon(value: string): string {

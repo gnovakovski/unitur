@@ -28,6 +28,12 @@ export interface Trip {
   tagId?: number | null;
   destination: string;
   country?: string;
+  /**
+   * Continente principal (id de `TRIP_CONTINENTS`, ex.: 'europa'). Agrupa a
+   * viagem na seção "Unitur pelo Mundo" da home. Viagens antigas sem o campo
+   * têm o continente deduzido pelo país (ver `tripContinent`).
+   */
+  continent?: string;
   period?: string;
   description: string;
   shortDescription: string;
@@ -58,6 +64,13 @@ export interface Trip {
   foreignCurrency?: string;
   /** Cotação usada no último save. Só fallback, quando não há cotação atual. */
   foreignExchangeRate?: number | null;
+  /**
+   * Viagem de grupo da Unitur: o preço em reais é calculado com a cotação da
+   * Unitur (`foreignPrice × cotação`). `false` = roteiro de outra operadora,
+   * com câmbio próprio: o site mostra só o valor na moeda estrangeira, sem
+   * converter. Ausente (viagens antigas) vale como `true`.
+   */
+  uniturGroup?: boolean;
   availableSpots: number;
   showAvailableSpots?: boolean;
   spiritualGuide?: string;

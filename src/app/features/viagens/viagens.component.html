@@ -18,6 +18,28 @@
       }
     </div>
 
+    <div class="listing-tools">
+      <label class="listing-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <input type="search" [value]="searchTermLabel" (input)="onSearchInput($any($event.target).value)"
+               placeholder="Busque por país, coordenador, guia espiritual..."
+               [attr.aria-label]="selectedMenuId ? 'Buscar em ' + selectedCategory : 'Buscar viagens'">
+      </label>
+
+      @if (showScopeFilter) {
+        <div class="scope-filters" role="group" aria-label="Destino da viagem">
+          @for (scope of scopeFilters; track scope.id) {
+            <button type="button" class="scope-btn" [class.active]="selectedScope === scope.id"
+                    [attr.aria-pressed]="selectedScope === scope.id" (click)="selectScope(scope.id)">
+              {{ scope.label }}
+            </button>
+          }
+        </div>
+      }
+    </div>
+
     @if (hasActiveSearch) {
       <div class="active-search">
         <div class="active-search__info">
@@ -26,14 +48,11 @@
           </svg>
           <span class="active-search__label">
             Filtrando por:
-            @if (searchTermLabel) {
-              <strong>"{{ searchTermLabel }}"</strong>
+            @if (continentLabel) {
+              <strong>{{ continentLabel }}</strong>
             }
-            @if (searchStartLabel) {
-              <strong>a partir de {{ searchStartLabel }}</strong>
-            }
-            @if (searchEndLabel) {
-              <strong>até {{ searchEndLabel }}</strong>
+            @if (searchTermLabel.trim()) {
+              <strong>"{{ searchTermLabel.trim() }}"</strong>
             }
             <span class="active-search__count">({{ filtered.length }} resultado{{ filtered.length === 1 ? '' : 's' }})</span>
           </span>

@@ -27,11 +27,11 @@ const SITE_ORIGIN = new URL(environment.siteUrl).origin;
 const RENDER_TIMEOUT_MS = 20_000;
 
 /**
- * Únicos parâmetros de URL que mudam o conteúdo da página (busca de viagens e
- * origem do "voltar" no blog). O resto (utm_*, gclid, fbclid...) é ignorado na
- * renderização: não muda o HTML.
+ * Únicos parâmetros de URL que mudam o conteúdo da página (busca de viagens,
+ * continente de "Unitur pelo Mundo" e origem do "voltar" no blog). O resto
+ * (utm_*, gclid, fbclid...) é ignorado na renderização: não muda o HTML.
  */
-const APP_QUERY_PARAMS = ['destination', 'startDate', 'endDate', 'origin'];
+const APP_QUERY_PARAMS = ['destination', 'continente', 'origin'];
 
 /**
  * Caminhos que nunca são páginas do site: funções (/api/), pastas do WordPress

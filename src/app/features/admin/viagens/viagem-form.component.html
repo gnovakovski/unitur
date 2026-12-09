@@ -62,6 +62,21 @@
         </div>
 
         <div class="af-field">
+          <label class="af-label">Continente <span class="af-label__required">*</span></label>
+          <select class="af-control" formControlName="continent" (change)="onContinentChosen()">
+            <option value="">Selecione o continente</option>
+            @for (continent of continents; track continent.id) {
+              <option [value]="continent.id">{{ continent.label }}</option>
+            }
+          </select>
+          @if (isFieldInvalid('continent')) {
+            <span class="af-hint af-hint--error">Selecione o continente.</span>
+          } @else {
+            <span class="af-hint">Agrupa a viagem em "Unitur pelo Mundo", na home. Sugerido pelo país.</span>
+          }
+        </div>
+
+        <div class="af-field">
           <label class="af-label">Data da Viagem <span class="af-label__required">*</span></label>
           <input class="af-control" formControlName="period" placeholder="Ex: Junho 2026">
         </div>
@@ -182,16 +197,37 @@
 
         @if (tripForm.get('foreignCurrency')?.value) {
           <div class="af-field">
-            <label class="af-label">Preço base (calculado) <span class="af-label__required">*</span></label>
-            <div class="af-input-group">
-              <span class="af-input-group__addon">R$</span>
-              <input class="af-control" type="text" [value]="formattedPrice" readonly placeholder="0,00" aria-label="Preço base em reais">
-            </div>
+            <label class="af-label">Cotação do preço</label>
+            <select class="af-control" formControlName="uniturGroup">
+              <option [ngValue]="true">Grupo Unitur — converter pela cotação da Unitur</option>
+              <option [ngValue]="false">Outra operadora — manter só o valor em {{ tripForm.get('foreignCurrency')?.value }}</option>
+            </select>
             <span class="af-hint">
-              Calculado a partir da cotação atual. É exatamente este par de valores que aparece no site —
-              se a cotação mudar em "Cotações de câmbio", o preço em reais acompanha sozinho, sem precisar reeditar a viagem.
+              Roteiros de fornecedores externos têm câmbio próprio: escolha "Outra operadora" para o site
+              mostrar só o valor na moeda estrangeira, sem preço em reais.
             </span>
           </div>
+
+          @if (isForeignOnly) {
+            <div class="af-field">
+              <label class="af-label">Preço exibido no site</label>
+              <input class="af-control" type="text" [value]="foreignOnlyPriceLabel" readonly
+                     placeholder="Informe o valor na moeda estrangeira" aria-label="Preço exibido no site">
+              <span class="af-hint">Sem conversão para reais: a cotação da Unitur não se aplica a esta viagem.</span>
+            </div>
+          } @else {
+            <div class="af-field">
+              <label class="af-label">Preço base (calculado) <span class="af-label__required">*</span></label>
+              <div class="af-input-group">
+                <span class="af-input-group__addon">R$</span>
+                <input class="af-control" type="text" [value]="formattedPrice" readonly placeholder="0,00" aria-label="Preço base em reais">
+              </div>
+              <span class="af-hint">
+                Calculado a partir da cotação atual. É exatamente este par de valores que aparece no site —
+                se a cotação mudar em "Cotações de câmbio", o preço em reais acompanha sozinho, sem precisar reeditar a viagem.
+              </span>
+            </div>
+          }
         } @else {
           <div class="af-field">
             <label class="af-label">Preço base <span class="af-label__required">*</span></label>

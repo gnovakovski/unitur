@@ -259,7 +259,8 @@ $dark: #1a1a2e;
 
 .search-form {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  // Campo de busca ocupa a linha; o botão fica do tamanho do texto.
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 1rem;
   align-items: end;
   @media (max-width: 768px) { grid-template-columns: 1fr; }

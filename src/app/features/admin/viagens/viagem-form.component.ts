@@ -10,8 +10,9 @@ import { TagService } from '../../../core/services/tag.service';
 import { TagBadge, resolveTagBadge, tagTextColor } from '../../../core/utils/tag-badge';
 import { UploadService } from '../../../core/services/upload.service';
 import { CurrencyEntry, ExchangeRateService } from '../../../core/services/exchange-rate.service';
-import { ForeignCurrencyCode, detectCurrencyCode, formatForeignCurrency, parseForeignAmount } from '../../../core/utils/currency-format';
+import { ForeignCurrencyCode, detectCurrencyCode, formatForeignAmount, formatForeignCurrency, parseForeignAmount } from '../../../core/utils/currency-format';
 import { tripScope } from '../../../core/utils/trip-scope';
+import { TRIP_CONTINENTS, continentById, inferTripContinent, tripContinent } from '../../../core/utils/trip-continent';
 import { defaultWhatsappMessage } from '../../../core/utils/whatsapp-message';
 import { SiteContentService, MenuOption } from '../../../core/services/site-content.service';
 import { LEGACY_TRIP_TYPE_TO_MENU_ID } from '../../../core/models/site-content.model';
@@ -50,6 +51,13 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
   itineraryDays: Array<{ title: string; description: string }> = [];
   paymentBlocks: Array<{ title: string; description: string }> = [];
   availableCurrencies: CurrencyEntry[] = [];
+  /** Opções do select de continente (seção "Unitur pelo Mundo" da home). */
+  readonly continents = TRIP_CONTINENTS;
+  /**
+   * true quando o continente atual foi sugerido pelo país (e não escolhido à
+   * mão nem gravado na viagem): só então trocar o país troca a sugestão.
+   */
+  private continentSuggested = true;
   menuOptions: MenuOption[] = [];
   selectedMenuIds = new Set<string>();
   /** Tags disponíveis no select (recarregadas ao cadastrar uma nova). */
@@ -65,6 +73,7 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
     title: 'Nome da viagem',
     menuIds: 'Menus onde aparece',
     country: 'País',
+    continent: 'Continente',
     period: 'Data da Viagem',
     startDate: 'Data de início',
     duration: 'Duração',
@@ -75,6 +84,7 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
     whatsappMessage: 'Mensagem do botão "Reservar agora"',
     foreignCurrency: 'Moeda estrangeira',
     foreignPrice: 'Valor convertido',
+    uniturGroup: 'Cotação do preço',
     status: 'Status',
     spiritualGuide: 'Guia Espiritual Convidado',
     coordinator: 'Coordenador',
@@ -124,6 +134,7 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
       // IDs dos menus em que a viagem aparece. Pelo menos um é exigido.
       menuIds: [[] as string[], [Validators.required, Validators.minLength(1)]],
       country: ['', [Validators.required]],
+      continent: ['', [Validators.required]],
       period: ['', [Validators.required]],
       startDate: ['', [Validators.required]],
       duration: [1, [Validators.required, Validators.min(1)]],
@@ -134,6 +145,9 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
       whatsappMessage: ['', [Validators.maxLength(600)]],
       foreignCurrency: [''],
       foreignPrice: [''],
+      // true = Grupo Unitur (converte pela cotação da Unitur); false = outra
+      // operadora, o site mostra só o valor na moeda estrangeira.
+      uniturGroup: [true],
       status: ['active', [Validators.required]],
       showOnHome: [true],
       spiritualGuide: [''],
@@ -205,6 +219,23 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
       return '';
     }
     return value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  /** Roteiro de outra operadora: o preço é só o valor estrangeiro, sem conversão. */
+  get isForeignOnly(): boolean {
+    return !!this.tripForm.get('foreignCurrency')?.value && this.tripForm.get('uniturGroup')?.value === false;
+  }
+
+  /** "US$ 4.290,00": o preço que o site mostra para um roteiro de outra operadora. */
+  get foreignOnlyPriceLabel(): string {
+    const currency = this.tripForm.get('foreignCurrency')?.value as ForeignCurrencyCode | '';
+    const amount = parseForeignAmount(this.tripForm.get('foreignPrice')?.value);
+    return currency && amount ? formatForeignAmount(amount, currency) : '';
+  }
+
+  /** Escolha manual no select: a partir daí o país não troca mais o continente. */
+  onContinentChosen(): void {
+    this.continentSuggested = false;
   }
 
   /** Badge da tag escolhida, para a prévia ao lado do select. */
@@ -308,6 +339,21 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
 
     this.tripForm.get('foreignPrice')?.valueChanges.subscribe(() => this.updateConvertedPrice());
     this.tripForm.get('foreignCurrency')?.valueChanges.subscribe(() => this.updateConvertedPrice());
+    this.tripForm.get('uniturGroup')?.valueChanges.subscribe(() => this.updateConvertedPrice());
+    this.tripForm.get('country')?.valueChanges.subscribe(country => this.suggestContinent(country));
+  }
+
+  /**
+   * Sugere o continente pelo país digitado ("Itália" → Europa), enquanto a
+   * pessoa não escolheu um no select. Não sobrescreve escolha manual nem o
+   * continente já gravado na viagem.
+   */
+  private suggestContinent(country: string): void {
+    const control = this.tripForm.get('continent');
+    if (!control || (control.value && !this.continentSuggested)) return;
+    const scope = this.tripForm.get('scope')?.value === 'nacional' ? 'nacional' : undefined;
+    control.setValue(inferTripContinent({ country, scope }), { emitEvent: false });
+    this.continentSuggested = true;
   }
 
   loadTrip(id: number) {
@@ -324,6 +370,9 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
           tripType: trip.tripType || 'regular',
           menuIds,
           country: trip.country || trip.destination,
+          // Depois de `country`: a sugestão disparada pelo país é substituída
+          // pelo continente gravado (ou, nas viagens antigas, o deduzido).
+          continent: tripContinent(trip),
           period: trip.period || '',
           startDate: this.formatDateInput(trip.startDate),
           duration: trip.duration,
@@ -336,6 +385,7 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
           foreignPrice: foreignCurrency && trip.foreignPrice
             ? formatForeignCurrency(trip.foreignPrice, foreignCurrency)
             : '',
+          uniturGroup: trip.uniturGroup !== false,
           status: trip.status,
           showOnHome: trip.showOnHome !== false,
           spiritualGuide: trip.spiritualGuide || '',
@@ -362,6 +412,8 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
         this.loadedOgImage = trip.ogImage || '';
         this.itineraryDays = this.parseItineraryDays(trip.itinerary || '');
         this.paymentBlocks = this.parsePaymentBlocks(trip.paymentMethods);
+        // Continente já gravado é escolha da equipe; o deduzido continua sugestão.
+        this.continentSuggested = !continentById(trip.continent);
         this.tripForm.markAsPristine();
         this.lastExchangeRate = trip.foreignExchangeRate ?? undefined;
         this.updateConvertedPrice();
@@ -439,6 +491,9 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
       // do header). O `tripType` é mantido apenas como campo legado/compatibilidade
       // para viagens antigas sem `menuIds`; derivamos um valor coerente aqui.
       const derivedType = this.deriveLegacyTripType(menuIds);
+      // Roteiro de outra operadora: sem preço em reais nem cotação (o site
+      // mostra só o valor estrangeiro).
+      const foreignOnly = this.isForeignOnly;
 
       const tripData: Partial<Trip> = {
         ...baseValue,
@@ -448,10 +503,12 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
         tagId: baseValue.tagId ?? null,
         mainImage: existingMainImage,
         ogImage: existingOgImage,
+        price: foreignOnly ? 0 : baseValue.price,
+        uniturGroup: baseValue.uniturGroup !== false,
         foreignPrice: baseValue.foreignCurrency ? (parseForeignAmount(baseValue.foreignPrice) ?? '') : '',
         // `null` e não `undefined`: o update usa merge, então undefined seria
         // removido do payload e a cotação antiga continuaria gravada no doc.
-        foreignExchangeRate: baseValue.foreignCurrency ? (this.lastExchangeRate ?? null) : null,
+        foreignExchangeRate: baseValue.foreignCurrency && !foreignOnly ? (this.lastExchangeRate ?? null) : null,
         destination: value.country,
         categoryId: 0,
         startDate,
@@ -764,9 +821,15 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
     const currency = this.tripForm.get('foreignCurrency')?.value as ForeignCurrencyCode | '';
     const foreignAmount = parseForeignAmount(this.tripForm.get('foreignPrice')?.value);
     const priceControl = this.tripForm.get('price');
+    // O preço em reais só deixa de ser obrigatório no roteiro de outra
+    // operadora com valor estrangeiro preenchido (aí o campo fica desligado).
+    const requirePrice = () => {
+      if (priceControl?.disabled) priceControl.enable({ emitEvent: false });
+    };
 
     if (!currency) {
       // Sem moeda estrangeira: o preço em R$ passa a ser editável manualmente.
+      requirePrice();
       this.tripForm.get('foreignPrice')?.setValue('', { emitEvent: false });
       this.exchangeRateText = '';
       this.lastExchangeRate = undefined;
@@ -774,13 +837,30 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
     }
 
     if (!foreignAmount || foreignAmount <= 0) {
+      requirePrice();
       priceControl?.setValue('', { emitEvent: false });
-      this.exchangeRateText = `Informe o valor em ${currency} para calcular o preço em reais.`;
+      this.exchangeRateText = this.isForeignOnly
+        ? `Informe o valor em ${currency}: é o preço que aparece no site.`
+        : `Informe o valor em ${currency} para calcular o preço em reais.`;
       this.lastExchangeRate = undefined;
       return;
     }
 
+    if (this.isForeignOnly) {
+      // Outra operadora, com câmbio próprio: nada de conversão pela cotação da Unitur.
+      priceControl?.setValue('', { emitEvent: false });
+      priceControl?.disable({ emitEvent: false });
+      this.exchangeRateText = `Sem conversão: o site mostra só o valor em ${currency}.`;
+      this.lastExchangeRate = undefined;
+      this.cdr.markForCheck();
+      return;
+    }
+
+    requirePrice();
+
     const applyRate = (rate: number | null) => {
+      // A cotação pode chegar depois de a pessoa trocar para "outra operadora".
+      if (this.isForeignOnly) return;
       if (!rate || rate <= 0) {
         priceControl?.setValue('', { emitEvent: false });
         this.exchangeRateText = `Cadastre a cotação do ${currency} em "Cotações de câmbio", no menu lateral.`;

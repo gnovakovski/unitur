@@ -7,13 +7,14 @@ import { TripTag } from '../../core/models/tag.model';
 import { TripService } from '../../core/services/trip.service';
 import { TagService } from '../../core/services/tag.service';
 import { TagBadge, resolveTagBadge } from '../../core/utils/tag-badge';
-import { ResolvedTripPrice, formatTripBRL, formatTripForeign } from '../../core/utils/trip-pricing';
+import { ResolvedTripPrice, tripPriceLabels } from '../../core/utils/trip-pricing';
 import { ExchangeRateService } from '../../core/services/exchange-rate.service';
 import { SiteContentService } from '../../core/services/site-content.service';
 import { SeoService } from '../../core/services/seo.service';
 import { slugFromHeaderRoute } from '../../core/models/site-content.model';
 import { resolveTripMenuIds, tripMenuLabel } from '../../core/utils/trip-menu';
-import { tripLinkPath } from '../../core/utils/trip-scope';
+import { TripScope, tripLinkPath, tripScope } from '../../core/utils/trip-scope';
+import { continentById, tripContinent } from '../../core/utils/trip-continent';
 
 interface ViagemCard {
   slug: string;
@@ -36,7 +37,10 @@ interface ViagemCard {
   category: string;
   tagId?: number | null;
   menuIds: string[];
-  startDate?: Date;
+  /** Brasil ('nacional') ou exterior ('internacional'), para o filtro dentro do menu. */
+  scope: TripScope;
+  /** Id do continente (ver TRIP_CONTINENTS), para o filtro vindo de "Unitur pelo Mundo". */
+  continent: string;
 }
 
 interface CategoryFilter {
@@ -44,6 +48,18 @@ interface CategoryFilter {
   id: string;
   label: string;
 }
+
+/** Filtro Brasil/Internacional dentro de um menu ('' = os dois). */
+interface ScopeFilter {
+  id: '' | TripScope;
+  label: string;
+}
+
+const SCOPE_FILTERS: ScopeFilter[] = [
+  { id: '', label: 'Todos os destinos' },
+  { id: 'nacional', label: 'Brasil' },
+  { id: 'internacional', label: 'Internacional' }
+];
 
 @Component({
   selector: 'app-viagens',
@@ -74,14 +90,17 @@ export class ViagensComponent implements OnInit, OnDestroy {
   private routeSub?: Subscription;
   private querySub?: Subscription;
   private filterDestination = '';
-  private filterStartDate: Date | null = null;
-  private filterEndDate: Date | null = null;
+  /** Id do continente vindo de "Unitur pelo Mundo" (?continente=europa); '' = todos. */
+  private filterContinent = '';
 
-  /** Texto original digitado na busca (para o informativo de "filtrando por..."). */
+  /** Texto digitado na busca (campo da página ou ?destination= vindo da home). */
   searchTermLabel = '';
-  /** Datas de filtro formatadas para exibição (vazio se não houver). */
-  searchStartLabel = '';
-  searchEndLabel = '';
+  /** Nome do continente filtrado, para o informativo de "filtrando por...". */
+  continentLabel = '';
+
+  readonly scopeFilters = SCOPE_FILTERS;
+  /** Brasil/Internacional escolhido dentro do menu ('' = os dois). */
+  selectedScope: '' | TripScope = '';
 
   constructor(
     private route: ActivatedRoute,
@@ -128,10 +147,9 @@ export class ViagensComponent implements OnInit, OnDestroy {
       const rawTerm = (params.get('destination') || '').trim();
       this.filterDestination = this.normalizeText(rawTerm);
       this.searchTermLabel = rawTerm;
-      this.filterStartDate = this.parseFilterDate(params.get('startDate'));
-      this.filterEndDate = this.parseFilterDate(params.get('endDate'));
-      this.searchStartLabel = this.formatFilterDateLabel(this.filterStartDate);
-      this.searchEndLabel = this.formatFilterDateLabel(this.filterEndDate);
+      const continent = continentById(params.get('continente'));
+      this.filterContinent = continent?.id || '';
+      this.continentLabel = continent?.label || '';
       // Mudou o filtro de busca → volta para a primeira página.
       this.currentPage = 1;
       this.cdr.detectChanges();
@@ -180,6 +198,7 @@ export class ViagensComponent implements OnInit, OnDestroy {
     this.selectedCategory = link?.label || 'Todas';
     if (this.selectedMenuId !== previousMenuId) {
       this.currentPage = 1;
+      this.selectedScope = '';
     }
     this.applySeo();
   }
@@ -200,19 +219,38 @@ export class ViagensComponent implements OnInit, OnDestroy {
     this.seo.setMeta({ title, description, canonicalPath, type: 'website' });
   }
 
-  get filtered() {
-    const term = this.filterDestination;
-    const startDate = this.filterStartDate;
-    const endDate = this.filterEndDate;
-    const hasSearch = !!term || !!startDate || !!endDate;
+  /** Viagens do menu selecionado (todas em "Todas"), antes dos demais filtros. */
+  private get categoryTrips(): ViagemCard[] {
+    return this.selectedMenuId
+      ? this.viagens.filter(v => v.menuIds.includes(this.selectedMenuId))
+      : this.viagens;
+  }
 
+  /**
+   * Mostra o filtro Brasil/Internacional quando o menu aberto tem viagens dos
+   * dois tipos (ex.: Viagens Culturais). Nos menus só nacionais ou só
+   * internacionais ele não teria o que separar.
+   */
+  get showScopeFilter(): boolean {
+    if (!this.selectedMenuId) return false;
+    const trips = this.categoryTrips;
+    return trips.some(v => v.scope === 'nacional') && trips.some(v => v.scope === 'internacional');
+  }
+
+  get filtered() {
     // Quebra o termo em palavras: cada palavra precisa casar em ALGUM campo
     // (busca tipo "like"). Ex.: "padre brasil" acha viagem cujo guia tem "padre"
     // E o país tem "brasil". Acentos são ignorados (normalizeText).
+    const term = this.filterDestination;
     const words = term ? term.split(/\s+/).filter(Boolean) : [];
+    const scope = this.showScopeFilter ? this.selectedScope : '';
 
-    return this.viagens.filter(v => {
-      const matchesCategory = hasSearch || !this.selectedMenuId || v.menuIds.includes(this.selectedMenuId);
+    // A busca vale dentro do menu aberto: em /viagens/viagens-culturais/ ela
+    // procura só entre as Viagens Culturais (em /viagens/, entre todas).
+    return this.categoryTrips.filter(v => {
+      if (scope && v.scope !== scope) return false;
+      if (this.filterContinent && v.continent !== this.filterContinent) return false;
+      if (!words.length) return true;
 
       // Texto pesquisável agregado de todos os campos relevantes da viagem.
       const haystack = this.normalizeText([
@@ -224,15 +262,21 @@ export class ViagensComponent implements OnInit, OnDestroy {
         v.date,
         v.duration
       ].join(' '));
-
-      const matchesText = !words.length || words.every(word => haystack.includes(word));
-
-      const tripDate = this.parseFilterDate(v.startDate);
-      const matchesStart = !startDate || (tripDate ? tripDate >= startDate : false);
-      const matchesEnd = !endDate || (tripDate ? tripDate <= endDate : false);
-
-      return matchesCategory && matchesText && matchesStart && matchesEnd;
+      return words.every(word => haystack.includes(word));
     });
+  }
+
+  /** Busca digitada no campo da página: filtra na hora, sem recarregar. */
+  onSearchInput(value: string) {
+    this.searchTermLabel = value;
+    this.filterDestination = this.normalizeText(value);
+    this.currentPage = 1;
+  }
+
+  selectScope(scope: '' | TripScope) {
+    if (scope === this.selectedScope) return;
+    this.selectedScope = scope;
+    this.currentPage = 1;
   }
 
   /** Total de páginas da listagem filtrada (mínimo 1). */
@@ -283,29 +327,24 @@ export class ViagensComponent implements OnInit, OnDestroy {
     return this.selectedCategory === 'Todas' ? 'Encontre sua Viagem' : this.selectedCategory;
   }
 
-  /** Há algum filtro de busca (termo ou datas) vindo da URL? */
+  /** Há busca por texto ou filtro de continente ativo? */
   get hasActiveSearch(): boolean {
-    return !!this.filterDestination || !!this.filterStartDate || !!this.filterEndDate;
+    return !!this.filterDestination || !!this.filterContinent;
   }
 
   /**
-   * Remove os filtros de busca: limpa os query params da URL, o que faz a
-   * listagem voltar a mostrar todas as viagens (a categoria selecionada volta
-   * a valer normalmente).
+   * Remove a busca e o filtro de continente: limpa o campo e os parâmetros da
+   * URL, e a listagem volta a mostrar todas as viagens do menu aberto.
    */
   clearSearch() {
+    this.onSearchInput('');
+    this.filterContinent = '';
+    this.continentLabel = '';
     this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { destination: null, startDate: null, endDate: null },
+      queryParams: { destination: null, continente: null },
       queryParamsHandling: 'merge'
     });
-  }
-
-  private formatFilterDateLabel(date: Date | null): string {
-    if (!date) {
-      return '';
-    }
-    return date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
   }
 
   /**
@@ -388,7 +427,8 @@ export class ViagensComponent implements OnInit, OnDestroy {
       tagId: trip.tagId ?? null,
       menuIds: resolveTripMenuIds(trip),
       category: tripMenuLabel(trip, this.siteContentService.getCurrentHeaderLinks()),
-      startDate: trip.startDate
+      scope: tripScope(trip),
+      continent: tripContinent(trip)
     };
     this.attachPrices(card, trip);
     return card;
@@ -401,8 +441,9 @@ export class ViagensComponent implements OnInit, OnDestroy {
    */
   private attachPrices(card: ViagemCard, trip: Trip) {
     const apply = (resolved: ResolvedTripPrice) => {
-      card.price = formatTripBRL(resolved.brl);
-      card.foreignPrice = formatTripForeign(resolved);
+      const { price, foreignPrice } = tripPriceLabels(resolved);
+      card.price = price;
+      card.foreignPrice = foreignPrice;
     };
 
     apply(this.exchangeRateService.resolveTripPriceSnapshot(trip));
@@ -415,20 +456,6 @@ export class ViagensComponent implements OnInit, OnDestroy {
   private normalizeImage(value?: string): string {
     const image = String(value || '').trim();
     return image || this.fallbackImage;
-  }
-
-  private parseFilterDate(value?: Date | string | null): Date | null {
-    if (!value) {
-      return null;
-    }
-
-    const parsed = value instanceof Date ? value : new Date(`${value}`.includes('T') ? value : `${value}T00:00:00`);
-    if (Number.isNaN(parsed.getTime())) {
-      return null;
-    }
-
-    parsed.setHours(0, 0, 0, 0);
-    return parsed;
   }
 
   private formatPeriod(date?: Date) {

@@ -35,9 +35,14 @@
                    (load)="onSlideImageLoad(i, slide.id, $event)" (error)="i === 0 && settleHero()">
             </picture>
             }
-            @if (slide.link) {
-              <!-- Sem botão: uma camada transparente sobre a arte torna o banner todo clicável. -->
-              <a class="slide-link" [routerLink]="slide.link" [attr.aria-label]="slide.buttonText || 'Saiba mais'"></a>
+            <!-- Sem botão: uma camada transparente sobre a arte torna o banner todo clicável.
+                 Link do site navega sem recarregar; link externo abre em nova aba. -->
+            @if (slide.link && slide.linkExternal) {
+              <a class="slide-link" [href]="slide.link" target="_blank" rel="noopener"
+                 [attr.aria-label]="slide.buttonText || 'Saiba mais'"></a>
+            } @else if (slide.link) {
+              <a class="slide-link" [href]="slide.link" (click)="openBannerLink($event, slide.link)"
+                 [attr.aria-label]="slide.buttonText || 'Saiba mais'"></a>
             }
           </div>
         }
@@ -71,15 +76,8 @@
     <div class="search-form">
       <div class="search-input">
         <span class="field-label">Buscar</span>
-        <input type="text" placeholder="Busque por pa&iacute;s, coordenador, guia espiritual..." [(ngModel)]="searchDestination">
-      </div>
-      <div class="search-input">
-        <span class="field-label">Ida</span>
-        <input type="date" placeholder="Data de ida" [(ngModel)]="searchStartDate">
-      </div>
-      <div class="search-input">
-        <span class="field-label">Volta</span>
-        <input type="date" placeholder="Data de volta" [(ngModel)]="searchEndDate">
+        <input type="text" placeholder="Busque por pa&iacute;s, coordenador, guia espiritual..." [(ngModel)]="searchDestination"
+               (keyup.enter)="searchTrips()" aria-label="Buscar viagens">
       </div>
       <button class="search-button" (click)="searchTrips()">Buscar</button>
     </div>
@@ -226,8 +224,8 @@
   </div>
 
   <div class="continents-grid">
-    @for (continent of continents; track continent.name) {
-      <a class="continent-card" routerLink="/viagens" [queryParams]="{ destination: continent.name }">
+    @for (continent of continents; track continent.id) {
+      <a class="continent-card" routerLink="/viagens" [queryParams]="{ continente: continent.id }">
         @if (heroSettled) { <img [src]="continent.image" [alt]="continent.name" (error)="useFallbackImage($event)" loading="lazy" decoding="async"> }
         <div class="continent-overlay">
           <h3>{{ continent.name }}</h3>

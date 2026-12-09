@@ -165,14 +165,17 @@ export class ViagensListComponent implements OnInit {
    * ficou congelado no câmbio do dia em que a viagem foi salva.
    */
   formatPrice(trip: Trip): string {
-    const { brl } = this.exchangeRateService.resolveTripPriceSnapshot(trip);
-    if (!brl) return '—';
-    return brl.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const resolved = this.exchangeRateService.resolveTripPriceSnapshot(trip);
+    // Outra operadora: o preço é o valor estrangeiro, sem conversão.
+    if (resolved.foreignOnly) return formatTripForeign(resolved) || '—';
+    if (!resolved.brl) return '—';
+    return resolved.brl.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   }
 
   /** "US$ 4.990,00" — valor cadastrado, exibido abaixo do preço em reais. */
   formatForeignPrice(trip: Trip): string {
-    return formatTripForeign(this.exchangeRateService.resolveTripPriceSnapshot(trip));
+    const resolved = this.exchangeRateService.resolveTripPriceSnapshot(trip);
+    return resolved.foreignOnly ? 'Outra operadora, sem conversão' : formatTripForeign(resolved);
   }
 
   formatDate(date: Date | string) {

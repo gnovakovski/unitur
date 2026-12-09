@@ -19,9 +19,9 @@ import { environment } from '../../../environments/environment';
  */
 const TRIP_INDEX_FIELDS = [
   'id', 'title', 'slug', 'status', 'scope', 'tripType', 'menuIds', 'tagId', 'categoryId',
-  'destination', 'country', 'period', 'startDate', 'endDate', 'duration', 'shortDescription',
+  'destination', 'country', 'continent', 'period', 'startDate', 'endDate', 'duration', 'shortDescription',
   'mainImage', 'mainImagePosition', 'mainImageFit', 'mainImageRotation',
-  'price', 'foreignPrice', 'foreignCurrency', 'foreignExchangeRate',
+  'price', 'foreignPrice', 'foreignCurrency', 'foreignExchangeRate', 'uniturGroup',
   'availableSpots', 'showAvailableSpots', 'spiritualGuide', 'coordinator',
   'featured', 'showOnHome', 'createdAt', 'updatedAt'
 ] as const;
@@ -358,6 +358,7 @@ export class TripService {
       tagId: trip.tagId ?? null,
       destination: trip.destination || '',
       country: trip.country || trip.destination || '',
+      continent: trip.continent || '',
       period: trip.period || '',
       description: trip.description || '',
       shortDescription: trip.shortDescription || '',
@@ -373,6 +374,7 @@ export class TripService {
       foreignPrice: trip.foreignPrice,
       foreignCurrency: trip.foreignCurrency || '',
       foreignExchangeRate: trip.foreignExchangeRate,
+      uniturGroup: trip.uniturGroup !== false,
       availableSpots: Number(trip.availableSpots || 0),
       showAvailableSpots: trip.showAvailableSpots !== false,
       spiritualGuide: trip.spiritualGuide || '',

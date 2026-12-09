@@ -5,7 +5,7 @@ import { catchError, of, timeout } from 'rxjs';
 import { Trip } from '../../core/models/trip.model';
 import { TripService, hasLegacyTripCode } from '../../core/services/trip.service';
 import { ServerResponseService } from '../../core/services/server-response.service';
-import { ResolvedTripPrice, formatTripBRL, formatTripForeign } from '../../core/utils/trip-pricing';
+import { ResolvedTripPrice, tripPriceLabels } from '../../core/utils/trip-pricing';
 import { ExchangeRateService } from '../../core/services/exchange-rate.service';
 import { safeScrollToTop } from '../../core/utils/browser';
 import { SeoService } from '../../core/services/seo.service';
@@ -408,7 +408,10 @@ export class ProductDetailComponent implements OnInit {
     this.canonicalUrl = this.seo.absoluteUrl(canonicalPath);
     const scopeLabel = tripScope(trip) === 'nacional' ? 'Roteiros Nacionais' : 'Roteiros Internacionais';
     const scopePath = tripScope(trip) === 'nacional' ? '/roteiros-nacionais/' : '/roteiros-internacionais/';
-    const priceBRL = this.exchangeRateService.resolveTripPriceSnapshot(trip).brl;
+    const resolved = this.exchangeRateService.resolveTripPriceSnapshot(trip);
+    // Outra operadora: o preço publicado é o da moeda estrangeira (ex.: USD).
+    const offerPrice = resolved.foreignOnly ? (resolved.foreign ?? 0) : resolved.brl;
+    const offerCurrency = resolved.foreignOnly ? resolved.currency : 'BRL';
 
     this.seo.setMeta({ title, description, image, canonicalPath, type: 'product' });
 
@@ -422,12 +425,12 @@ export class ProductDetailComponent implements OnInit {
       brand: { '@type': 'Brand', name: 'Unitur' },
       // Mesmo preço exibido no painel de reserva (derivado da cotação atual),
       // para o rich result do Google não divergir da página.
-      ...(priceBRL > 0
+      ...(offerPrice > 0 && offerCurrency
         ? {
             offers: {
               '@type': 'Offer',
-              price: priceBRL,
-              priceCurrency: 'BRL',
+              price: offerPrice,
+              priceCurrency: offerCurrency,
               availability: 'https://schema.org/InStock',
               url: this.seo.absoluteUrl(canonicalPath)
             }
@@ -506,8 +509,9 @@ export class ProductDetailComponent implements OnInit {
    */
   private attachPrices(card: ProductTrip, trip: Trip) {
     const apply = (resolved: ResolvedTripPrice) => {
-      card.price = formatTripBRL(resolved.brl);
-      card.foreignPrice = formatTripForeign(resolved);
+      const { price, foreignPrice } = tripPriceLabels(resolved);
+      card.price = price;
+      card.foreignPrice = foreignPrice;
     };
 
     apply(this.exchangeRateService.resolveTripPriceSnapshot(trip));

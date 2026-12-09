@@ -80,7 +80,7 @@ describe('Imagem anexada no admin refletida no site público', () => {
       admin.tripId = trip.id;
       admin.loadTrip(trip.id);
     } else {
-      admin.tripForm.patchValue({ title: 'Gramado e Canela', menuIds: ['curadoria'], country: 'Brasil', period: 'Novembro',
+      admin.tripForm.patchValue({ title: 'Gramado e Canela', menuIds: ['curadoria'], country: 'Brasil', continent: 'brasil', period: 'Novembro',
         startDate: '2026-11-22', price: 150, shortDescription: 'Um dia na Serra Gaúcha', description: 'Passeio de Gramado e Canela.',
         mainImage: cover });
       admin.selectedMenuIds.add('curadoria');

@@ -33,7 +33,77 @@ $white: #ffffff;
   display: flex;
   gap: 0.75rem;
   flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+// Busca da página + filtro Brasil/Internacional (quando o menu tem os dois).
+.listing-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
   margin-bottom: 2rem;
+}
+
+.listing-search {
+  flex: 1 1 320px;
+  max-width: 520px;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.65rem 1.1rem;
+  border: 2px solid #e2e8f0;
+  border-radius: 999px;
+  background: $white;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+
+  &:focus-within {
+    border-color: $orange;
+    box-shadow: 0 0 0 4px rgba($orange, 0.12);
+  }
+
+  svg {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    color: $blue;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    font: inherit;
+    font-size: 0.95rem;
+  }
+}
+
+.scope-filters {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.scope-btn {
+  padding: 0.4rem 1rem;
+  border: 1px solid rgba($blue, 0.35);
+  border-radius: 999px;
+  background: rgba($blue, 0.06);
+  color: $blue;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+
+  &:hover,
+  &.active {
+    background: $orange;
+    border-color: $orange;
+    color: $white;
+  }
 }
 
 .state-message {
@@ -458,6 +528,15 @@ $white: #ffffff;
   .filter-btn {
     padding: 0.4rem 1rem;
     font-size: 0.85rem;
+  }
+
+  .listing-tools {
+    margin-bottom: 1.5rem;
+  }
+
+  .listing-search {
+    flex-basis: 100%;
+    max-width: none;
   }
 
   .card-image img {

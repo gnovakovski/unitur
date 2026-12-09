@@ -1,13 +1,11 @@
 import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AbstractControl, FormBuilder, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
 import { finalize, firstValueFrom, timeout } from 'rxjs';
 import { Banner } from '../../../core/models/banner.model';
 import { BannerService } from '../../../core/services/banner.service';
-import { TripService } from '../../../core/services/trip.service';
-import { Trip } from '../../../core/models/trip.model';
-import { tripCanonicalPath } from '../../../core/utils/trip-scope';
+import { normalizeBannerLink } from '../../../core/utils/banner-link';
 import { UploadService } from '../../../core/services/upload.service';
 import { ImageUploadComponent } from '../../../shared/components/image-upload/image-upload.component';
 import { SavingOverlayComponent } from '../../../shared/components/saving-overlay/saving-overlay.component';
@@ -164,17 +162,14 @@ import { UnsavedChangesModalComponent, UnsavedAction } from '../../../shared/com
           <div class="af-grid af-grid--2">
             <div class="af-field af-field--span-2">
               <label class="af-label">Link do banner <span class="af-label__optional">opcional</span></label>
-              <p class="af-hint">O banner não tem botão: clicar em qualquer parte da arte leva para a página escolhida. Deixe em "Nenhum" para um banner sem link.</p>
-              <select class="af-control" formControlName="link">
-                <option value="">Nenhum (banner sem link)</option>
-                @for (g of routeGroups; track g.group) {
-                  <optgroup [label]="g.group">
-                    @for (opt of g.options; track opt.value) {
-                      <option [value]="opt.value">{{ opt.label }}</option>
-                    }
-                  </optgroup>
-                }
-              </select>
+              <p class="af-hint">O banner não tem botão: clicar em qualquer parte da arte leva para este link. Deixe em branco para um banner sem link.</p>
+              <input class="af-control" type="text" formControlName="link" inputmode="url" autocomplete="off"
+                     placeholder="Ex: https://www.unitur.com.br/viagens/viagens-culturais/">
+              @if (bannerForm.get('link')?.invalid) {
+                <span class="af-hint af-hint--error">Link inválido. Cole o endereço da página, ex.: https://www.unitur.com.br/blog/</span>
+              } @else {
+                <span class="af-hint">Cole o endereço de qualquer página do site (viagem, categoria, post...) ou de um site externo, que abre em nova aba.</span>
+              }
             </div>
           </div>
 
@@ -225,9 +220,6 @@ export class BannersListComponent implements OnInit {
   changedFields: string[] = [];
   reordering = false;
 
-  /** Opções de rota para o link do banner (rotas fixas + viagens cadastradas). */
-  routeOptions: Array<{ label: string; value: string; group: string }> = [];
-
   private readonly fieldLabels: Record<string, string> = {
     imageUrl: 'Imagem (desktop)',
     imageUrlMobile: 'Imagem (celular)',
@@ -239,7 +231,6 @@ export class BannersListComponent implements OnInit {
   constructor(
     private fb: FormBuilder,
     private bannerService: BannerService,
-    private tripService: TripService,
     private uploadService: UploadService,
     private cdr: ChangeDetectorRef
   ) {
@@ -247,46 +238,13 @@ export class BannersListComponent implements OnInit {
       imageUrl: ['', [Validators.required]],
       imageUrlMobile: [''],
       status: ['active', [Validators.required]],
-      link: [''],
+      link: ['', [validBannerLink]],
       buttonText: ['']
     });
   }
 
   ngOnInit() {
     this.loadBanners();
-    this.loadRouteOptions();
-  }
-
-  /** Monta as opções de rota: páginas fixas + cada viagem ativa pelo path canônico. */
-  private loadRouteOptions() {
-    const fixed = [
-      { label: 'Home', value: '/', group: 'Páginas' },
-      { label: 'Viagens (listagem)', value: '/viagens', group: 'Páginas' },
-      { label: 'Blog', value: '/blog', group: 'Páginas' },
-      { label: 'Sobre', value: '/sobre/sobre-a-unitur', group: 'Páginas' },
-      { label: 'Contato', value: '/contato', group: 'Páginas' }
-    ];
-    this.routeOptions = [...fixed];
-
-    this.tripService.getTrips({ status: 'active', limit: 100 }).subscribe(res => {
-      const trips = (res.data || []).filter(t => t.slug || t.title);
-      const tripOpts = trips.map((t: Trip) => ({
-        label: t.title,
-        value: tripCanonicalPath(t),
-        group: 'Viagens'
-      }));
-      this.routeOptions = [...fixed, ...tripOpts];
-      this.cdr.detectChanges();
-    });
-  }
-
-  /** Agrupa as opções por categoria para o <optgroup> do select. */
-  get routeGroups(): Array<{ group: string; options: Array<{ label: string; value: string }> }> {
-    const groups: Record<string, Array<{ label: string; value: string }>> = {};
-    for (const opt of this.routeOptions) {
-      (groups[opt.group] ||= []).push({ label: opt.label, value: opt.value });
-    }
-    return Object.entries(groups).map(([group, options]) => ({ group, options }));
   }
 
   private showSuccess(message: string) {
@@ -410,6 +368,8 @@ export class BannersListComponent implements OnInit {
       const mobileUrl = mobileFile ? '' : String(imageUrlMobile || '');
       const baseData: Partial<Banner> = {
         ...rest,
+        // "https://www.unitur.com.br/x/" vira "/x/"; site externo fica completo.
+        link: normalizeBannerLink(rest.link),
         imageUrl: imageFile ? '' : String(imageUrl || ''),
         // Arquivo novo entra em branco agora e recebe a URL após o upload; string vazia
         // (imagem removida) precisa ser gravada para limpar a arte mobile antiga.
@@ -486,4 +446,10 @@ export class BannersListComponent implements OnInit {
       error: err => this.showError(err?.message || 'Erro ao excluir banner.')
     });
   }
+}
+
+/** Link em branco (banner sem link) ou um endereço utilizável (ver normalizeBannerLink). */
+function validBannerLink(control: AbstractControl): ValidationErrors | null {
+  const value = String(control.value || '').trim();
+  return !value || normalizeBannerLink(value) ? null : { bannerLink: true };
 }
