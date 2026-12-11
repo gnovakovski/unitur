@@ -14,6 +14,14 @@ import { ForeignCurrencyCode, detectCurrencyCode, formatForeignAmount, formatFor
 import { tripScope } from '../../../core/utils/trip-scope';
 import { TRIP_CONTINENTS, continentById, inferTripContinent, tripContinent } from '../../../core/utils/trip-continent';
 import { defaultWhatsappMessage } from '../../../core/utils/whatsapp-message';
+import {
+  formatDepartureDate,
+  formatDepartureDateShort,
+  normalizeAccommodations,
+  normalizeDepartureGroups,
+  parseDepartureDates,
+  todayIso
+} from '../../../core/utils/trip-departures';
 import { SiteContentService, MenuOption } from '../../../core/services/site-content.service';
 import { LEGACY_TRIP_TYPE_TO_MENU_ID } from '../../../core/models/site-content.model';
 import { ImageUploadComponent } from '../../../shared/components/image-upload/image-upload.component';
@@ -50,6 +58,13 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
   exchangeRateText = '';
   itineraryDays: Array<{ title: string; description: string }> = [];
   paymentBlocks: Array<{ title: string; description: string }> = [];
+  /**
+   * Faixas de saídas regulares como a equipe digita: as datas ficam em texto
+   * livre (dá para colar direto do catálogo da operadora) e os preços aceitam
+   * "1.680,00" ou "1680".
+   */
+  departureGroups: Array<{ label: string; datesText: string; price: string; singleSupplement: string }> = [];
+  accommodationRows: Array<{ city: string; hotel: string; room: string }> = [];
   availableCurrencies: CurrencyEntry[] = [];
   /** Opções do select de continente (seção "Unitur pelo Mundo" da home). */
   readonly continents = TRIP_CONTINENTS;
@@ -102,6 +117,8 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
     includedText: 'Incluso',
     notIncludedText: 'Não incluso',
     cancellationPolicy: 'Política de cancelamento',
+    mealPlan: 'Refeições',
+    departureNotes: 'Observações sobre saídas e preços',
     scope: 'Abrangência (nacional/internacional)',
     metaTitle: 'Meta título (SEO)',
     metaDescription: 'Meta descrição (SEO)',
@@ -165,6 +182,10 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
       includedText: [''],
       notIncludedText: [''],
       cancellationPolicy: [''],
+      // Saídas regulares (opcionais): as faixas de datas e a tabela de hotéis
+      // ficam em `departureGroups` / `accommodationRows`, fora do form.
+      mealPlan: ['', [Validators.maxLength(160)]],
+      departureNotes: [''],
       // Define a URL canônica: /roteiros-nacionais/ ou /roteiros-internacionais/
       scope: ['internacional', [Validators.required]],
       // SEO (opcionais; vazio => fallback p/ título, chamada curta e imagem principal)
@@ -175,7 +196,7 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
   }
 
   get canSaveTrip(): boolean {
-    return this.tripForm.valid && !this.validatingPdf;
+    return this.tripForm.valid && !this.validatingPdf && !this.departureDatesError;
   }
 
   get itineraryPdfName(): string {
@@ -403,6 +424,8 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
           includedText: (trip.included || []).join('\n'),
           notIncludedText: (trip.notIncluded || []).join('\n'),
           cancellationPolicy: trip.cancellationPolicy || '',
+          mealPlan: trip.mealPlan || '',
+          departureNotes: trip.departureNotes || '',
           // Docs legados sem `scope` recebem o valor inferido pelo país.
           scope: tripScope(trip),
           metaTitle: trip.metaTitle || '',
@@ -412,6 +435,14 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
         this.loadedOgImage = trip.ogImage || '';
         this.itineraryDays = this.parseItineraryDays(trip.itinerary || '');
         this.paymentBlocks = this.parsePaymentBlocks(trip.paymentMethods);
+        this.departureGroups = normalizeDepartureGroups(trip.departures).map(group => ({
+          label: group.label || '',
+          datesText: group.dates.map(formatDepartureDate).join(', '),
+          price: this.formatAmountInput(group.price),
+          singleSupplement: this.formatAmountInput(group.singleSupplement)
+        }));
+        this.accommodationRows = normalizeAccommodations(trip.accommodations)
+          .map(row => ({ city: row.city, hotel: row.hotel, room: row.room || '' }));
         // Continente já gravado é escolha da equipe; o deduzido continua sugestão.
         this.continentSuggested = !continentById(trip.continent);
         this.tripForm.markAsPristine();
@@ -431,6 +462,13 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
     if (this.tripForm.invalid) {
       this.tripForm.markAllAsTouched();
       return;
+    }
+    // Data digitada errada seria descartada em silêncio ao salvar: avisa antes.
+    const departureError = this.departureDatesError;
+    if (departureError) {
+      this.error = departureError;
+      this.cdr.markForCheck();
+      throw new Error(departureError);
     }
 
     this.saving = true;
@@ -519,6 +557,10 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
         hotels: existingHotelsResolved,
         itinerary: this.serializeItineraryDays(this.itineraryDays),
         paymentMethods: this.serializePaymentBlocks(this.paymentBlocks),
+        departures: this.serializeDepartureGroups(),
+        accommodations: normalizeAccommodations(this.accommodationRows),
+        mealPlan: String(baseValue.mealPlan || '').trim(),
+        departureNotes: String(baseValue.departureNotes || '').trim(),
         included: this.parseLines(includedText),
         notIncluded: this.parseLines(notIncludedText)
       };
@@ -759,6 +801,98 @@ export class ViagemFormComponent extends UnsavedFormBase implements OnInit {
     const next = [...this.paymentBlocks];
     [next[index], next[target]] = [next[target], next[index]];
     this.paymentBlocks = next;
+    this.tripForm.markAsDirty();
+  }
+
+  // ---------- Saídas regulares (faixas de datas e preços) ----------
+  /** Moeda dos preços das saídas: a da viagem, ou reais quando ela não tem. */
+  get departureCurrencyLabel(): string {
+    return this.tripForm.get('foreignCurrency')?.value || 'R$';
+  }
+
+  addDepartureGroup() {
+    this.departureGroups = [...this.departureGroups, { label: '', datesText: '', price: '', singleSupplement: '' }];
+    this.tripForm.markAsDirty();
+  }
+
+  removeDepartureGroup(index: number) {
+    this.departureGroups = this.departureGroups.filter((_, i) => i !== index);
+    this.tripForm.markAsDirty();
+  }
+
+  moveDepartureGroup(index: number, direction: -1 | 1) {
+    const target = index + direction;
+    if (target < 0 || target >= this.departureGroups.length) return;
+    const next = [...this.departureGroups];
+    [next[index], next[target]] = [next[target], next[index]];
+    this.departureGroups = next;
+    this.tripForm.markAsDirty();
+  }
+
+  updateDepartureGroup(index: number, field: 'label' | 'datesText' | 'price' | 'singleSupplement', value: string) {
+    const next = [...this.departureGroups];
+    if (!next[index]) return;
+    next[index] = { ...next[index], [field]: value };
+    this.departureGroups = next;
+    this.tripForm.markAsDirty();
+  }
+
+  /** Prévia das datas reconhecidas em uma faixa, com as que já passaram marcadas. */
+  departurePreview(index: number): { dates: Array<{ label: string; past: boolean }>; invalid: string[] } {
+    const parsed = parseDepartureDates(this.departureGroups[index]?.datesText || '');
+    const today = todayIso();
+    return {
+      dates: parsed.dates.map(date => ({ label: formatDepartureDateShort(date), past: date < today })),
+      invalid: parsed.invalid
+    };
+  }
+
+  /** Mensagem de erro quando alguma faixa tem texto que não é data válida. */
+  get departureDatesError(): string {
+    const index = this.departureGroups.findIndex(group => parseDepartureDates(group.datesText).invalid.length > 0);
+    if (index < 0) return '';
+    const invalid = parseDepartureDates(this.departureGroups[index].datesText).invalid.join(', ');
+    return `Saídas regulares, faixa ${index + 1}: "${invalid}" não é uma data válida. Use o formato dd/mm/aaaa.`;
+  }
+
+  private serializeDepartureGroups() {
+    return normalizeDepartureGroups(this.departureGroups.map(group => ({
+      label: group.label,
+      dates: parseDepartureDates(group.datesText).dates,
+      price: group.price,
+      singleSupplement: group.singleSupplement
+    })));
+  }
+
+  private formatAmountInput(value: number | null | undefined): string {
+    return value ? value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+  }
+
+  // ---------- Tabela de hospedagem ----------
+  addAccommodationRow() {
+    this.accommodationRows = [...this.accommodationRows, { city: '', hotel: '', room: '' }];
+    this.tripForm.markAsDirty();
+  }
+
+  removeAccommodationRow(index: number) {
+    this.accommodationRows = this.accommodationRows.filter((_, i) => i !== index);
+    this.tripForm.markAsDirty();
+  }
+
+  moveAccommodationRow(index: number, direction: -1 | 1) {
+    const target = index + direction;
+    if (target < 0 || target >= this.accommodationRows.length) return;
+    const next = [...this.accommodationRows];
+    [next[index], next[target]] = [next[target], next[index]];
+    this.accommodationRows = next;
+    this.tripForm.markAsDirty();
+  }
+
+  updateAccommodationRow(index: number, field: 'city' | 'hotel' | 'room', value: string) {
+    const next = [...this.accommodationRows];
+    if (!next[index]) return;
+    next[index] = { ...next[index], [field]: value };
+    this.accommodationRows = next;
     this.tripForm.markAsDirty();
   }
 

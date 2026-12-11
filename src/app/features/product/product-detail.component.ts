@@ -2,7 +2,7 @@ import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { ChangeDetectorRef, Component, HostListener, NgZone, OnInit, PLATFORM_ID, inject } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, of, timeout } from 'rxjs';
-import { Trip } from '../../core/models/trip.model';
+import { Trip, TripAccommodation, TripDepartureGroup } from '../../core/models/trip.model';
 import { TripService, hasLegacyTripCode } from '../../core/services/trip.service';
 import { ServerResponseService } from '../../core/services/server-response.service';
 import { ResolvedTripPrice, tripPriceLabels } from '../../core/utils/trip-pricing';
@@ -20,6 +20,24 @@ import { TagBadge, resolveTagBadge } from '../../core/utils/tag-badge';
 import { resolveTripMenuIds, tripMenuLabel } from '../../core/utils/trip-menu';
 import { formatTripDates } from '../../core/utils/trip-dates';
 import { ToastService } from '../../core/services/toast.service';
+import {
+  DepartureOption,
+  departureOptions,
+  formatDepartureDate,
+  formatDepartureDateShort,
+  formatDeparturePrice,
+  normalizeAccommodations,
+  normalizeDepartureGroups,
+  upcomingDepartureGroups
+} from '../../core/utils/trip-departures';
+
+/** Nome da moeda na frase abaixo da tabela de saídas. */
+const CURRENCY_NAMES: Record<string, string> = {
+  EUR: 'euros (€)',
+  USD: 'dólares americanos (US$)',
+  GBP: 'libras esterlinas (£)',
+  BRL: 'reais (R$)'
+};
 
 interface ProductTrip {
   slug: string;
@@ -55,6 +73,15 @@ interface ProductTrip {
   cancellationPolicy?: string;
   included: string[];
   notIncluded: string[];
+  /** Cadastrada com saídas regulares (mesmo que todas já tenham passado). */
+  hasDepartures: boolean;
+  /** Faixas de saídas a partir de hoje (as datas passadas já saem daqui). */
+  departures: TripDepartureGroup[];
+  /** Moeda dos preços das saídas: a da viagem ou BRL. */
+  departureCurrency: string;
+  departureNotes: string[];
+  accommodations: TripAccommodation[];
+  mealPlan: string;
 }
 
 @Component({
@@ -73,6 +100,8 @@ export class ProductDetailComponent implements OnInit {
   galleryLightboxOpen = false;
   hotelIndex = 0;
   hotelLightboxOpen = false;
+  /** Data de saída escolhida no painel de reserva (yyyy-mm-dd); vai na mensagem do WhatsApp. */
+  selectedDeparture = '';
   private canonicalUrl = '';
   /** Tags cadastradas, para resolver o badge desta viagem por `tagId`. */
   tags: TripTag[] = [];
@@ -193,8 +222,78 @@ export class ProductDetailComponent implements OnInit {
    * na viagem (ou o texto padrão com o nome dela, quando não há mensagem).
    */
   get whatsappLink(): string {
-    const texto = resolveWhatsappMessage(this.trip?.whatsappMessage, this.trip?.title);
+    let texto = resolveWhatsappMessage(this.trip?.whatsappMessage, this.trip?.title);
+    if (this.selectedDeparture) {
+      texto += `\n\nData de saída: ${formatDepartureDate(this.selectedDeparture)}`;
+    }
     return buildWhatsappLink(this.whatsappNumber, texto);
+  }
+
+  // ---------- Saídas regulares ----------
+  /** Próximas datas, uma por opção do seletor do painel de reserva. */
+  get departureOptions(): DepartureOption[] {
+    return this.trip ? departureOptions(this.trip.departures) : [];
+  }
+
+  /** "15 nov 2026", ou vazio quando não há próxima data cadastrada. */
+  get nextDepartureLabel(): string {
+    const next = this.departureOptions[0];
+    return next ? formatDepartureDateShort(next.date) : '';
+  }
+
+  /** Destaque do topo no lugar de "Data da viagem" quando há saídas regulares. */
+  get heroDeparture(): { title: string; value: string } {
+    if (this.nextDepartureLabel) return { title: 'Próxima saída', value: this.nextDepartureLabel };
+    const label = this.trip?.departures.find(group => group.label)?.label;
+    return label ? { title: 'Saídas', value: label } : { title: 'Próxima saída', value: 'A consultar' };
+  }
+
+  /** Coluna de suplemento individual só aparece se alguma faixa tiver o valor. */
+  get showSingleSupplement(): boolean {
+    return !!this.trip?.departures.some(group => !!group.singleSupplement);
+  }
+
+  get departureCurrencyName(): string {
+    const code = this.trip?.departureCurrency || 'BRL';
+    return CURRENCY_NAMES[code] || code;
+  }
+
+  /** Atalhos do topo da página; só nas viagens com saídas regulares. */
+  get anchorLinks(): Array<{ id: string; label: string }> {
+    if (!this.trip?.hasDepartures) return [];
+    return [
+      { id: 'roteiro', label: 'Roteiro' },
+      { id: 'hospedagem', label: 'Hotéis' },
+      { id: 'servicos', label: 'Serviços' },
+      { id: 'saidas', label: 'Saídas e preços' }
+    ];
+  }
+
+  /**
+   * Numeração das seções: a de saídas entra como 06 e empurra as seguintes,
+   * sem mudar nada nas viagens de data única.
+   */
+  sectionNumber(base: number): string {
+    const value = base + (this.trip?.hasDepartures && base >= 6 ? 1 : 0);
+    return String(value).padStart(2, '0');
+  }
+
+  formatDepartureChip(date: string): string {
+    return formatDepartureDateShort(date);
+  }
+
+  formatDepartureValue(amount: number | null | undefined): string {
+    return formatDeparturePrice(amount, this.trip?.departureCurrency);
+  }
+
+  selectDeparture(value: string): void {
+    this.selectedDeparture = value;
+  }
+
+  /** Rola até a seção (âncora com href="#..." levaria à home por causa do <base href>). */
+  scrollToSection(id: string): void {
+    if (!this.isBrowser) return;
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   ngOnInit() {
@@ -351,6 +450,7 @@ export class ProductDetailComponent implements OnInit {
     this.loading = true;
     this.galleryIndex = 0;
     this.hotelIndex = 0;
+    this.selectedDeparture = '';
 
     this.tripService.getTripBySlug(slug).pipe(
       timeout(15000),
@@ -496,7 +596,8 @@ export class ProductDetailComponent implements OnInit {
       notIncluded: trip.notIncluded?.length ? trip.notIncluded : [],
       hotels: trip.hotels || [],
       paymentMethods: this.normalizePaymentMethods(trip.paymentMethods),
-      cancellationPolicy: trip.cancellationPolicy || this.defaultCancellationPolicy()
+      cancellationPolicy: trip.cancellationPolicy || this.defaultCancellationPolicy(),
+      ...this.mapDepartures(trip)
     };
     this.attachPrices(mapped, trip);
     return mapped;
@@ -520,6 +621,23 @@ export class ProductDetailComponent implements OnInit {
       this.applyTripSeo(trip);
       this.cdr.markForCheck();
     });
+  }
+
+  /** Saídas regulares, hospedagem em tabela e refeições (todos opcionais). */
+  private mapDepartures(trip: Trip): Pick<ProductTrip,
+    'hasDepartures' | 'departures' | 'departureCurrency' | 'departureNotes' | 'accommodations' | 'mealPlan'> {
+    const groups = normalizeDepartureGroups(trip.departures);
+    return {
+      hasDepartures: groups.length > 0,
+      departures: upcomingDepartureGroups(groups),
+      departureCurrency: (trip.foreignCurrency || 'BRL').toUpperCase(),
+      departureNotes: String(trip.departureNotes || '')
+        .split(/\r?\n+/)
+        .map(line => line.replace(/^\s*[-•*]\s*/, '').trim())
+        .filter(Boolean),
+      accommodations: normalizeAccommodations(trip.accommodations),
+      mealPlan: String(trip.mealPlan || '').trim()
+    };
   }
 
   private parseItinerary(value: string): Array<{ day: string; title: string; description: string }> {

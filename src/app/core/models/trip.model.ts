@@ -1,3 +1,23 @@
+/** Faixa de saídas com o mesmo preço (ex.: "15/11/2026, 11/12/2026 ... € 1.680,00"). */
+export interface TripDepartureGroup {
+  /** Nome opcional da faixa, ex.: "Alta temporada" ou "Saídas diárias até 31/03/2028". */
+  label?: string;
+  /** Datas de partida (yyyy-mm-dd). As que já passaram somem do site sozinhas. */
+  dates: string[];
+  /** Preço por pessoa em apartamento duplo, na moeda da viagem. */
+  price?: number | null;
+  /** Suplemento por pessoa em apartamento individual, na mesma moeda. */
+  singleSupplement?: number | null;
+}
+
+/** Linha da tabela de hospedagem de uma saída regular. */
+export interface TripAccommodation {
+  city: string;
+  hotel: string;
+  /** Categoria do quarto (ex.: "Deluxe Room"). */
+  room?: string;
+}
+
 export interface Trip {
   id: number;
   title: string;
@@ -90,6 +110,19 @@ export interface Trip {
   cancellationPolicy?: string;
   included: string[];
   notIncluded: string[];
+  /**
+   * Saídas regulares/garantidas: várias datas de partida agrupadas por preço,
+   * como no catálogo da operadora. Os valores estão na moeda da viagem
+   * (`foreignCurrency`; sem ela, em reais). Ausente/vazio => viagem de data
+   * única, como antes (`startDate`).
+   */
+  departures?: TripDepartureGroup[];
+  /** Hotéis previstos em tabela (cidade, hotel e quarto). Complementa as fotos de `hotels`. */
+  accommodations?: TripAccommodation[];
+  /** Regime de refeições do resumo (ex.: "Café da manhã diário e 2 jantares"). */
+  mealPlan?: string;
+  /** Observações sobre saídas e preços (suplementos, mínimo de passageiros...), uma por linha. */
+  departureNotes?: string;
   itinerary?: string; // HTML ou Markdown
   /** PDF original anexado pela equipe e disponibilizado no detalhe da viagem. */
   itineraryPdfUrl?: string;

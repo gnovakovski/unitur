@@ -30,10 +30,23 @@
       </div>
       @if (showHeroTripDate) {
         <div class="hero-trip-date" aria-label="Data e período da viagem">
-          <span>
-            <strong>Data da viagem</strong>
-            {{ trip.date }}
-          </span>
+          @if (trip.hasDepartures) {
+            <span>
+              <strong>{{ heroDeparture.title }}</strong>
+              {{ heroDeparture.value }}
+            </span>
+            @if (departureOptions.length > 1) {
+              <span>
+                <strong>Saídas</strong>
+                {{ departureOptions.length }} datas
+              </span>
+            }
+          } @else {
+            <span>
+              <strong>Data da viagem</strong>
+              {{ trip.date }}
+            </span>
+          }
           <span>
             <strong>Duração</strong>
             {{ trip.duration }}
@@ -51,6 +64,13 @@
   <main class="product-page">
     <section class="content-grid">
       <div class="main-column">
+        @if (anchorLinks.length > 0) {
+          <nav class="anchor-nav" aria-label="Seções do roteiro">
+            @for (link of anchorLinks; track link.id) {
+              <button type="button" (click)="scrollToSection(link.id)">{{ link.label }}</button>
+            }
+          </nav>
+        }
         <section class="section-block">
           <div class="section-heading">
             <span>01</span>
@@ -152,7 +172,7 @@
           </section>
         }
 
-        <section class="section-block">
+        <section class="section-block" id="roteiro">
           <div class="section-heading">
             <span>03</span>
             <h2>Roteiro</h2>
@@ -173,11 +193,33 @@
           }
         </section>
 
-        <section class="section-block">
+        <section class="section-block" id="hospedagem">
           <div class="section-heading">
             <span>04</span>
             <h2>Hotéis</h2>
           </div>
+          @if (trip.accommodations.length > 0) {
+            <div class="table-scroll">
+              <table class="trip-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Cidade</th>
+                    <th scope="col">Hotel</th>
+                    <th scope="col">Quarto</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of trip.accommodations; track $index) {
+                    <tr>
+                      <th scope="row">{{ row.city }}</th>
+                      <td>{{ row.hotel }}</td>
+                      <td>{{ row.room || '—' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
           @if (hotelItems.length > 0) {
             <div class="gallery-carousel">
               <div class="gallery-stage">
@@ -251,12 +293,12 @@
                 </div>
               }
             </div>
-          } @else {
+          } @else if (trip.accommodations.length === 0) {
             <p class="lead hotel-pending">* A confirmar</p>
           }
         </section>
 
-        <section class="section-block inclusions-grid">
+        <section class="section-block inclusions-grid" id="servicos">
           <div>
             <div class="section-heading compact">
               <span>05</span><h2>Incluso</h2>
@@ -279,9 +321,65 @@
           </div>
         </section>
 
+        @if (trip.hasDepartures) {
+          <section class="section-block" id="saidas">
+            <div class="section-heading">
+              <span>06</span>
+              <h2>Saídas e preços</h2>
+            </div>
+            @if (trip.departures.length > 0) {
+              <div class="table-scroll">
+                <table class="trip-table departures-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Datas de saída</th>
+                      <th scope="col">Apto duplo <small>por pessoa</small></th>
+                      @if (showSingleSupplement) {
+                        <th scope="col">Suplemento individual</th>
+                      }
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (group of trip.departures; track $index) {
+                      <tr>
+                        <td data-label="Datas de saída">
+                          @if (group.label) {
+                            <strong class="departure-label">{{ group.label }}</strong>
+                          }
+                          @if (group.dates.length > 0) {
+                            <div class="departure-dates">
+                              @for (date of group.dates; track date) {
+                                <span>{{ formatDepartureChip(date) }}</span>
+                              }
+                            </div>
+                          }
+                        </td>
+                        <td class="price-cell" data-label="Apto duplo, por pessoa">{{ formatDepartureValue(group.price) || 'Consulte' }}</td>
+                        @if (showSingleSupplement) {
+                          <td class="price-cell price-cell--muted" data-label="Suplemento individual">{{ formatDepartureValue(group.singleSupplement) || '—' }}</td>
+                        }
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <p class="departures-note">Valores por pessoa, em {{ departureCurrencyName }}.</p>
+            } @else {
+              <p class="lead">As saídas cadastradas já aconteceram. Fale com a equipe Unitur para saber das próximas datas.</p>
+            }
+            @if (trip.departureNotes.length > 0) {
+              <ul class="bullet-list departures-notes">
+                @for (note of trip.departureNotes; track $index) {
+                  <li>{{ note }}</li>
+                }
+              </ul>
+            }
+          </section>
+        }
+
         <section class="section-block">
           <div class="section-heading">
-            <span>06</span>
+            <span>{{ sectionNumber(6) }}</span>
             <h2>Formas de pagamento</h2>
           </div>
           <div class="timeline">
@@ -300,7 +398,7 @@
 
         <section class="section-block">
           <div class="section-heading">
-            <span>07</span>
+            <span>{{ sectionNumber(7) }}</span>
             <h2>Política de cancelamento</h2>
           </div>
           @if (cancellationLines.length > 1) {
@@ -328,6 +426,40 @@
           }
           <span>{{ trip.price }}</span>
         </h2>
+        @if (trip.hasDepartures || trip.mealPlan) {
+          <dl class="booking-summary">
+            <div>
+              <dt>Duração</dt>
+              <dd>{{ trip.duration }}</dd>
+            </div>
+            @if (trip.hasDepartures) {
+              <div>
+                <dt>{{ heroDeparture.title }}</dt>
+                <dd>{{ heroDeparture.value }}</dd>
+              </div>
+            }
+            @if (trip.mealPlan) {
+              <div>
+                <dt>Refeições</dt>
+                <dd>{{ trip.mealPlan }}</dd>
+              </div>
+            }
+          </dl>
+        }
+        @if (departureOptions.length > 0) {
+          <label class="booking-select">
+            <span>Escolha a data de saída</span>
+            <select [value]="selectedDeparture" (change)="selectDeparture($any($event.target).value)">
+              <option value="">Ainda não sei a data</option>
+              @for (option of departureOptions; track option.date) {
+                <option [value]="option.date">
+                  {{ formatDepartureChip(option.date) }}@if (option.price) { · {{ formatDepartureValue(option.price) }} }
+                </option>
+              }
+            </select>
+          </label>
+          <button type="button" class="booking-link" (click)="scrollToSection('saidas')">Ver todas as saídas e preços</button>
+        }
         <p>Converse com a equipe Unitur para confirmar disponibilidade, formas de pagamento e próximos passos.</p>
         <a class="primary-cta" [href]="whatsappLink" target="_blank" rel="noopener">Reservar agora</a>
         

@@ -151,3 +151,63 @@ describe('ViagemFormComponent cotação e continente', () => {
     expect(trips.createTrip).not.toHaveBeenCalled();
   });
 });
+
+describe('ViagemFormComponent saídas regulares', () => {
+  let component: ViagemFormComponent;
+  const trips = { createTrip: vi.fn(), updateTrip: vi.fn(), getTrip: vi.fn() };
+  const rates = { getCurrencyRate: vi.fn() };
+  const router = { navigate: vi.fn() };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    trips.createTrip.mockReturnValue(of({ id: 123 }));
+    rates.getCurrencyRate.mockReturnValue(of({ value: 6.5, updatedAt: null }));
+    component = new ViagemFormComponent(new FormBuilder(), trips as never, {} as never, rates as never,
+      router as never, {} as never, { markForCheck: vi.fn() } as never, {} as never, {} as never);
+    component.tripForm.patchValue({ title: 'Descubra o Marrocos', menuIds: ['saidas'], country: 'Marrocos', continent: 'africa',
+      period: 'Saídas de nov/2026 a out/2027', startDate: '2026-11-15', shortDescription: 'Chamada', description: 'Descrição',
+      foreignCurrency: 'EUR', foreignPrice: '1.680,00', uniturGroup: false, price: 1, mealPlan: '  Café da manhã diário  ' });
+    component.selectedMenuIds.add('saidas');
+  });
+
+  it('grava as faixas de datas e preços e a tabela de hotéis', async () => {
+    component.addDepartureGroup();
+    component.updateDepartureGroup(0, 'datesText', '15/11/2026 – 11/12/2026 – 08/01/2027');
+    component.updateDepartureGroup(0, 'price', '1.680,00');
+    component.updateDepartureGroup(0, 'singleSupplement', '985');
+    component.addAccommodationRow();
+    component.updateAccommodationRow(0, 'city', 'Casablanca');
+    component.updateAccommodationRow(0, 'hotel', 'Barceló Anfa');
+    component.addAccommodationRow(); // linha vazia é descartada
+
+    await component.saveTrip();
+
+    expect(trips.createTrip.mock.calls[0][0]).toMatchObject({
+      departures: [{ dates: ['2026-11-15', '2026-12-11', '2027-01-08'], price: 1680, singleSupplement: 985 }],
+      accommodations: [{ city: 'Casablanca', hotel: 'Barceló Anfa' }],
+      mealPlan: 'Café da manhã diário'
+    });
+  });
+
+  it('não salva com data de saída inválida e diz qual é', async () => {
+    component.addDepartureGroup();
+    component.updateDepartureGroup(0, 'datesText', '15/11/2026, 31/02/2027');
+    expect(component.canSaveTrip).toBe(false);
+    await expect(component.saveTrip()).rejects.toThrow('31/02/2027');
+    expect(component.error).toContain('faixa 1');
+    expect(trips.createTrip).not.toHaveBeenCalled();
+  });
+
+  it('carrega as faixas salvas no formato do catálogo', () => {
+    trips.getTrip.mockReturnValue(of({
+      ...component.tripForm.getRawValue(), id: 123, startDate: new Date(2026, 10, 15),
+      departures: [{ dates: ['2026-11-15', '2027-01-08'], price: 1680, singleSupplement: null }],
+      accommodations: [{ city: 'Fes', hotel: 'Hotel Sahrai', room: 'Deluxe Room' }]
+    }));
+    component.loadTrip(123);
+    expect(component.departureGroups).toEqual([
+      { label: '', datesText: '15/11/2026, 08/01/2027', price: '1.680,00', singleSupplement: '' }
+    ]);
+    expect(component.accommodationRows).toEqual([{ city: 'Fes', hotel: 'Hotel Sahrai', room: 'Deluxe Room' }]);
+  });
+});

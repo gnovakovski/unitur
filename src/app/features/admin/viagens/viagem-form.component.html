@@ -376,10 +376,143 @@
       </div>
     </div>
 
-    <!-- Seção 5: Comercial -->
-    <div class="af-section af-section--no-border">
+    <!-- Seção 5: Saídas regulares (opcional) -->
+    <div class="af-section">
       <div class="af-section__header">
         <span class="af-section__step">5</span>
+        <h2 class="af-section__title">Saídas regulares</h2>
+      </div>
+      <p class="af-hint departures-intro">
+        Para roteiros com várias datas de partida, como nos catálogos das operadoras. Preenchido, o site mostra a
+        tabela de saídas e preços, a hospedagem e a escolha da data no botão de reserva. Em branco, a viagem continua
+        com data única.
+      </p>
+
+      <div class="af-field">
+        <label class="af-label">Datas de saída e preços</label>
+        <p class="af-hint">
+          Cada faixa reúne as datas que têm o mesmo preço. Cole as datas do catálogo (ex.: 15/11/2026 – 11/12/2026)
+          e informe os valores em {{ departureCurrencyLabel }}, a moeda escolhida em "Operacional". As datas que já
+          passaram somem do site sozinhas.
+        </p>
+
+        @if (departureGroups.length === 0) {
+          <div class="af-empty-card">
+            <p>Nenhuma faixa de saídas adicionada. A viagem usa a data única de "Informações principais".</p>
+          </div>
+        }
+
+        <div class="itinerary-list">
+          @for (group of departureGroups; track $index; let i = $index) {
+            <div class="itinerary-row departure-row">
+              <div class="itinerary-row__index">Faixa {{ i + 1 }}</div>
+              <div class="itinerary-row__fields">
+                <label class="departure-row__label" [attr.for]="'departure-dates-' + i">Datas de saída</label>
+                <textarea
+                  [id]="'departure-dates-' + i"
+                  class="af-control af-control--textarea"
+                  rows="2"
+                  [value]="group.datesText"
+                  (input)="updateDepartureGroup(i, 'datesText', $any($event.target).value)"
+                  placeholder="15/11/2026 – 11/12/2026 – 08/01/2027"></textarea>
+                @if (departurePreview(i); as preview) {
+                  @if (preview.dates.length > 0) {
+                    <div class="departure-chips" aria-label="Datas reconhecidas">
+                      @for (date of preview.dates; track date.label) {
+                        <span class="departure-chip" [class.is-past]="date.past" [attr.title]="date.past ? 'Já passou: não aparece no site' : null">{{ date.label }}</span>
+                      }
+                    </div>
+                  }
+                  @if (preview.invalid.length > 0) {
+                    <span class="af-hint af-hint--error">Não reconhecido: {{ preview.invalid.join(', ') }}. Use dd/mm/aaaa.</span>
+                  }
+                }
+                <div class="departure-row__grid">
+                  <div>
+                    <label class="departure-row__label" [attr.for]="'departure-price-' + i">Por pessoa, apto duplo</label>
+                    <div class="af-input-group">
+                      <span class="af-input-group__addon">{{ departureCurrencyLabel }}</span>
+                      <input [id]="'departure-price-' + i" class="af-control" type="text" inputmode="decimal"
+                             [value]="group.price" (input)="updateDepartureGroup(i, 'price', $any($event.target).value)"
+                             placeholder="1.680,00">
+                    </div>
+                  </div>
+                  <div>
+                    <label class="departure-row__label" [attr.for]="'departure-single-' + i">Suplemento individual <span class="af-label__optional">opcional</span></label>
+                    <div class="af-input-group">
+                      <span class="af-input-group__addon">{{ departureCurrencyLabel }}</span>
+                      <input [id]="'departure-single-' + i" class="af-control" type="text" inputmode="decimal"
+                             [value]="group.singleSupplement" (input)="updateDepartureGroup(i, 'singleSupplement', $any($event.target).value)"
+                             placeholder="985,00">
+                    </div>
+                  </div>
+                </div>
+                <label class="departure-row__label" [attr.for]="'departure-label-' + i">Nome da faixa <span class="af-label__optional">opcional</span></label>
+                <input [id]="'departure-label-' + i" class="af-control" type="text" maxlength="80"
+                       [value]="group.label" (input)="updateDepartureGroup(i, 'label', $any($event.target).value)"
+                       placeholder="Ex.: Alta temporada, ou Saídas diárias até 31/03/2028 (faixa sem datas)">
+              </div>
+              <div class="itinerary-row__actions">
+                <button type="button" class="af-btn af-btn--ghost af-btn--sm" (click)="moveDepartureGroup(i, -1)" [disabled]="i === 0" aria-label="Mover faixa para cima">↑</button>
+                <button type="button" class="af-btn af-btn--ghost af-btn--sm" (click)="moveDepartureGroup(i, 1)" [disabled]="i === departureGroups.length - 1" aria-label="Mover faixa para baixo">↓</button>
+                <button type="button" class="af-btn af-btn--danger af-btn--sm" (click)="removeDepartureGroup(i)" aria-label="Remover faixa">×</button>
+              </div>
+            </div>
+          }
+        </div>
+
+        <button type="button" class="af-btn af-btn--secondary" (click)="addDepartureGroup()">+ Adicionar faixa de saídas</button>
+      </div>
+
+      <div class="af-field">
+        <label class="af-label" for="departure-notes">Observações sobre saídas e preços <span class="af-label__optional">opcional</span></label>
+        <p class="af-hint">Uma por linha. Aparecem abaixo da tabela de preços (suplementos, mínimo de passageiros, noites extras...).</p>
+        <textarea id="departure-notes" class="af-control af-control--textarea" rows="3" formControlName="departureNotes"
+                  placeholder="Mínimo de 2 passageiros&#10;Suplemento Oktoberfest em apto duplo: € 105,00"></textarea>
+      </div>
+
+      <div class="af-field">
+        <label class="af-label" for="meal-plan">Refeições <span class="af-label__optional">opcional</span></label>
+        <input id="meal-plan" class="af-control" type="text" maxlength="160" formControlName="mealPlan"
+               placeholder="Ex.: Café da manhã diário e meia pensão em Merzouga e Ouarzazate">
+        <span class="af-hint">Aparece no resumo ao lado do preço.</span>
+      </div>
+
+      <div class="af-field">
+        <label class="af-label">Hospedagem prevista <span class="af-label__optional">opcional</span></label>
+        <p class="af-hint">Tabela de cidade, hotel e quarto, como no catálogo. Complementa as fotos de "Hotéis do grupo".</p>
+
+        @if (accommodationRows.length > 0) {
+          <div class="itinerary-list">
+            @for (row of accommodationRows; track $index; let i = $index) {
+              <div class="itinerary-row">
+                <div class="itinerary-row__index">#{{ i + 1 }}</div>
+                <div class="itinerary-row__fields accommodation-row__fields">
+                  <input class="af-control" type="text" [value]="row.city" aria-label="Cidade"
+                         (input)="updateAccommodationRow(i, 'city', $any($event.target).value)" placeholder="Cidade (ex.: Casablanca)">
+                  <input class="af-control" type="text" [value]="row.hotel" aria-label="Hotel"
+                         (input)="updateAccommodationRow(i, 'hotel', $any($event.target).value)" placeholder="Hotel (ex.: Barceló Anfa)">
+                  <input class="af-control" type="text" [value]="row.room" aria-label="Quarto"
+                         (input)="updateAccommodationRow(i, 'room', $any($event.target).value)" placeholder="Quarto (ex.: Deluxe Room)">
+                </div>
+                <div class="itinerary-row__actions">
+                  <button type="button" class="af-btn af-btn--ghost af-btn--sm" (click)="moveAccommodationRow(i, -1)" [disabled]="i === 0" aria-label="Mover para cima">↑</button>
+                  <button type="button" class="af-btn af-btn--ghost af-btn--sm" (click)="moveAccommodationRow(i, 1)" [disabled]="i === accommodationRows.length - 1" aria-label="Mover para baixo">↓</button>
+                  <button type="button" class="af-btn af-btn--danger af-btn--sm" (click)="removeAccommodationRow(i)" aria-label="Remover hotel">×</button>
+                </div>
+              </div>
+            }
+          </div>
+        }
+
+        <button type="button" class="af-btn af-btn--secondary" (click)="addAccommodationRow()">+ Adicionar hotel à tabela</button>
+      </div>
+    </div>
+
+    <!-- Seção 6: Comercial -->
+    <div class="af-section af-section--no-border">
+      <div class="af-section__header">
+        <span class="af-section__step">6</span>
         <h2 class="af-section__title">Comercial</h2>
       </div>
 
@@ -475,10 +608,10 @@
       </div>
     </div>
 
-    <!-- Seção 6: SEO e indexação -->
+    <!-- Seção 7: SEO e indexação -->
     <div class="af-section af-section--no-border">
       <div class="af-section__header">
-        <span class="af-section__step">6</span>
+        <span class="af-section__step">7</span>
         <h2 class="af-section__title">SEO e indexação</h2>
       </div>
 
