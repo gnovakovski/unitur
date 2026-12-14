@@ -422,6 +422,19 @@ export class PostService {
     );
   }
 
+  /**
+   * Slug do post publicado com este endereço, ou null. Faz só a consulta pelo
+   * slug (uma leitura), sem cair no índice de todos os posts como
+   * getPostBySlug(): é usado na página de erro, onde qualquer endereço
+   * desconhecido chega, inclusive de robôs.
+   */
+  findPublishedSlug(slug: string): Observable<string | null> {
+    const normalized = String(slug || '').trim().toLowerCase();
+    return this.fetchPostBySlug(normalized).pipe(
+      map(post => post && post.status !== 'draft' ? (post.slug || normalized) : null)
+    );
+  }
+
   private fetchPostBySlug(slug: string): Observable<Post | null> {
     if (!slug) return of(null);
 

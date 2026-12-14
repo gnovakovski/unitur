@@ -1,26 +1,34 @@
-import { Component, OnInit, RESPONSE_INIT, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, OnInit, PendingTasks, RESPONSE_INIT, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { catchError, finalize, of, timeout } from 'rxjs';
 import { SeoService } from '../../core/services/seo.service';
+import { PostService } from '../../core/services/post.service';
+import { ServerResponseService } from '../../core/services/server-response.service';
+import { legacyPostSlug } from '../../core/utils/legacy-url';
 
 @Component({
   selector: 'app-not-found',
   standalone: true,
   imports: [RouterLink],
   template: `
-    <main class="notfound">
-      <div class="notfound__box">
-        <p class="notfound__code">404</p>
-        <h1 class="notfound__title">Página não encontrada</h1>
-        <p class="notfound__text">
-          A página que você procura não existe ou foi movida. Que tal conhecer
-          nossas viagens?
-        </p>
-        <div class="notfound__actions">
-          <a routerLink="/" class="notfound__btn notfound__btn--primary">Ir para a Home</a>
-          <a routerLink="/viagens" class="notfound__btn">Ver viagens</a>
+    @if (!resolving()) {
+      <main class="notfound">
+        <div class="notfound__box">
+          <p class="notfound__code">404</p>
+          <h1 class="notfound__title">Página não encontrada</h1>
+          <p class="notfound__text">
+            A página que você procura não existe ou foi movida. Que tal conhecer
+            nossas viagens?
+          </p>
+          <div class="notfound__actions">
+            <a routerLink="/" class="notfound__btn notfound__btn--primary">Ir para a Home</a>
+            <a routerLink="/viagens" class="notfound__btn">Ver viagens</a>
+          </div>
         </div>
-      </div>
-    </main>
+      </main>
+    } @else {
+      <main class="notfound" aria-busy="true"></main>
+    }
   `,
   styles: [`
     .notfound { display: flex; align-items: center; justify-content: center; min-height: 60vh; padding: 4rem 1.5rem; }
@@ -36,6 +44,14 @@ import { SeoService } from '../../core/services/seo.service';
 export class NotFoundComponent implements OnInit {
   // No SSR, define o status HTTP 404 real (no browser o token é null).
   private readonly responseInit = inject(RESPONSE_INIT, { optional: true });
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly postService = inject(PostService);
+  private readonly serverResponse = inject(ServerResponseService);
+  private readonly pendingTasks = inject(PendingTasks);
+
+  /** Conferindo se o endereço é de um post antigo (a página fica vazia nesse meio-tempo). */
+  readonly resolving = signal(false);
 
   constructor(private seo: SeoService) {
     if (this.responseInit) {
@@ -48,6 +64,39 @@ export class NotFoundComponent implements OnInit {
       title: 'Página não encontrada',
       description: 'A página que você procura não existe ou foi movida.',
       noindex: true
+    });
+    this.redirectLegacyPost();
+  }
+
+  /**
+   * Endereço de post do WordPress antigo (na raiz do site ou página de anexo
+   * de foto, ver legacy-url.ts): se o post existe, redireciona para
+   * /blog/<post>/ com 301, como o WordPress fazia. Senão, segue o 404.
+   */
+  private redirectLegacyPost(): void {
+    // Só como página do endereço (rota '**'): a listagem do blog também usa
+    // este componente para categoria ou página que não existe.
+    if (!this.route.snapshot.data['legacyRedirect']) return;
+    // No navegador, a primeira página já veio resolvida do servidor (SSR).
+    if (!this.serverResponse.isServer && !this.router.navigated) return;
+
+    const slug = legacyPostSlug(this.router.url);
+    if (!slug) return;
+
+    this.resolving.set(true);
+    // Segura a renderização no servidor até a consulta terminar.
+    const done = this.pendingTasks.add();
+    this.postService.findPublishedSlug(slug).pipe(
+      timeout(8000),
+      catchError(() => of(null)),
+      finalize(done)
+    ).subscribe(postSlug => {
+      if (postSlug) {
+        this.serverResponse.permanentRedirect();
+        this.router.navigateByUrl(`/blog/${postSlug}/`, { replaceUrl: true });
+        return;
+      }
+      this.resolving.set(false);
     });
   }
 }

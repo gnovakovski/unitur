@@ -11,7 +11,7 @@ const EMBED_TOKEN_PATTERN = /(?:<p>\s*)?\[\[unitur-embed-(\d+)\]\](?:\s*<\/p>)?/
  * (e remontados por nós, só com a URL validada) e o restante segue o fluxo normal.
  */
 export function renderPostHtml(content: string, sanitizer: DomSanitizer): SafeHtml {
-  const { html, embeds } = extractVideoEmbeds(normalizePostHtml(content));
+  const { html, embeds } = extractVideoEmbeds(fixAttachmentLinks(normalizePostHtml(content)));
   const sanitized = sanitizer.sanitize(SecurityContext.HTML, html) || '';
   const withEmbeds = sanitized.replace(EMBED_TOKEN_PATTERN, (_match, index: string) => embeds[Number(index)] || '');
   return sanitizer.bypassSecurityTrustHtml(withEmbeds);
@@ -27,6 +27,32 @@ export function normalizePostHtml(content: string): string {
     .split(/\r?\n\r?\n/)
     .map(paragraph => `<p>${escapeHtml(paragraph).replace(/\r?\n/g, '<br>')}</p>`)
     .join('');
+}
+
+const LINKED_IMAGE_PATTERN = /<a\b([^>]*)>(\s*<img\b[^>]*>\s*)<\/a>/gi;
+
+/**
+ * Nos posts importados do WordPress, muitas fotos têm link para a "página de
+ * anexo" da imagem (rel="attachment wp-att-123", .../attachment/...), que não
+ * existe no site novo: o clique na foto caía em "Página não encontrada". O link
+ * passa a apontar para a própria imagem, que o post abre ampliada (lightbox).
+ */
+export function fixAttachmentLinks(html: string): string {
+  return html.replace(LINKED_IMAGE_PATTERN, (match, attributes: string, image: string) => {
+    if (!isAttachmentLink(attributes)) return match;
+    const src = /\bsrc\s*=\s*"([^"]+)"/i.exec(image)?.[1] ?? /\bsrc\s*=\s*'([^'"]+)'/i.exec(image)?.[1];
+    if (!src) return match;
+    const withHref = /\bhref\s*=\s*("[^"]*"|'[^']*')/i.test(attributes)
+      ? attributes.replace(/\bhref\s*=\s*("[^"]*"|'[^']*')/i, `href="${src}"`)
+      : `${attributes} href="${src}"`;
+    return `<a${withHref}>${image}</a>`;
+  });
+}
+
+function isAttachmentLink(attributes: string): boolean {
+  const rel = /\brel\s*=\s*["']([^"']*)["']/i.exec(attributes)?.[1] || '';
+  const href = /\bhref\s*=\s*["']([^"']*)["']/i.exec(attributes)?.[1] || '';
+  return /\battachment\b|\bwp-att-\d/i.test(rel) || /\/attachment\/|[?&](?:amp;)?attachment_id=/i.test(href);
 }
 
 /** Troca iframes de vídeo permitidos por marcadores e descarta os demais. */

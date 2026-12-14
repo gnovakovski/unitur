@@ -1417,6 +1417,301 @@
       "statusCode": 301
     },
     {
+      "source": "/12-pontes-pelo-mundo-que-valem-uma-viagem/",
+      "destination": "/blog/",
+      "statusCode": 301
+    },
+    {
+      "source": "/albania-e-macedonia-e-a-historia-viva-na-grecia/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/do-manto-do-indio-aos-olhos-da-virgem-entenda-os-misterios-do-milagre-de-guadalupe/",
+      "destination": "/blog/entenda-os-misterios-do-milagre-de-guadalupe/",
+      "statusCode": 301
+    },
+    {
+      "source": "/encantos-da-alemanha-e-franca/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/encantos-de-portugal-e-espanha/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/eslovenia-croacia-montenegro-bosnia-italia-2/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/holanda-rep-tcheca-austria-hungria-e-alemanha-com-cruzeiro-fluvial/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/india-fascinante/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/israel-jordania/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/leste-europeu-pe-guido-boufleur/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/o-melhor-de-portugal-santiago-de-compostela/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/peregrinacao-ao-leste-europeu/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/peregrinacao-ao-santuario-do-divino-pai-eterno/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/roteiros-internacionais/42634/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/roteiros-internacionais/egito-e-terra-santa/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/roteiros-internacionais/encantos-de-portugal-e-espanha/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/roteiros-internacionais/escandinavia-maravilhosa-dinamarca-e-noruega/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/roteiros-internacionais/espanha-e-portugal/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/roteiros-internacionais/holanda-islandia-e-ilhas-britanicas-com-cruzeiro/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/roteiros-internacionais/italia-e-terra-santa-embarque-chapeco/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/roteiros-internacionais/marrocos-deserto-do-saara-e-cidade-imperiais/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/roteiros-internacionais/misterios-e-magia-da-ilha-de-pascoa-chile-na-polinesia/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/roteiros-internacionais/o-esplendor-da-africa-do-sul/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/roteiros-internacionais/peregrinacao-italia-e-terra-santa/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/roteiros-nacionais/ametista-do-sul-salto-do-yucuma-missoes-e-termas-romanas/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/roteiros-nacionais/aparecida-e-guaratingueta-peregrinacao/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/roteiros-nacionais/aparecida-e-paraty/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/roteiros-nacionais/cidades-historicas-de-minas-gerais/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/roteiros-nacionais/feriado-farroupilha-em-bonito/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/roteiros-nacionais/rio-imperial-e-conservatoria-petropolis-paraty/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/roteiros-nacionais/salvador-bahia/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/roteiros-nacionais/viagem-foz-do-iguacu/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/salvador-morro-de-sao-paulo-e-itacare/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/sudeste-asiatico-vietna-laos-camboja-e-tailandia/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/sudeste-asiatico-vietna-laos-camboja-e-thailandia/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/turquia-grecia-com-cruzeiro/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/viagem-a-eslovenia-croacia-bosnia-montenegro-e-italia/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/viagens/minas-gerais-nos-passos-da-fe-/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/pacotes-internacionais/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/pacotes-internacionais/:rest*/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/pacotes-nacionais/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/pacotes-nacionais/:rest*/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/pacotes/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/pacotes/:rest*/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/produtos/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/roteiros/",
+      "destination": "/viagens/",
+      "statusCode": 301
+    },
+    {
+      "source": "/noticias/",
+      "destination": "/blog/",
+      "statusCode": 301
+    },
+    {
+      "source": "/noticias/:rest*/",
+      "destination": "/blog/",
+      "statusCode": 301
+    },
+    {
+      "source": "/dicas-de-viagem/",
+      "destination": "/blog/",
+      "statusCode": 301
+    },
+    {
+      "source": "/dicas-de-viagem/:rest*/",
+      "destination": "/blog/",
+      "statusCode": 301
+    },
+    {
+      "source": "/materiais-uteis/",
+      "destination": "/blog/",
+      "statusCode": 301
+    },
+    {
+      "source": "/infograficos-e-e-book-gratuitos/",
+      "destination": "/blog/",
+      "statusCode": 301
+    },
+    {
+      "source": "/travel-magazine/",
+      "destination": "/blog/",
+      "statusCode": 301
+    },
+    {
+      "source": "/quem-somos/",
+      "destination": "/sobre/sobre-a-unitur/",
+      "statusCode": 301
+    },
+    {
+      "source": "/empresa/",
+      "destination": "/sobre/sobre-a-unitur/",
+      "statusCode": 301
+    },
+    {
+      "source": "/empresa/:rest*/",
+      "destination": "/sobre/sobre-a-unitur/",
+      "statusCode": 301
+    },
+    {
+      "source": "/unitur/",
+      "destination": "/sobre/sobre-a-unitur/",
+      "statusCode": 301
+    },
+    {
+      "source": "/fale-conosco/",
+      "destination": "/contato/",
+      "statusCode": 301
+    },
+    {
+      "source": "/home/",
+      "destination": "/",
+      "statusCode": 301
+    },
+    {
       "source": "/wp-content/uploads/:y(\\d{4})/:m(\\d{2})/:file([^/]+\\.(?:jpe?g|JPE?G|png|PNG|gif|GIF|webp|WEBP))",
       "destination": "https://firebasestorage.googleapis.com/v0/b/unitur-e7882.firebasestorage.app/o/blog-legacy%2F:y%2F:m%2F:file?alt=media",
       "statusCode": 301

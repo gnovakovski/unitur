@@ -15,6 +15,15 @@ import { tripLinkPath } from '../../core/utils/trip-scope';
 import { renderPostHtml } from '../../core/utils/post-content';
 import { isInstitutionalAuthor, postAuthorName } from '../../core/utils/post-author';
 
+/** Endereço de arquivo de imagem (inclusive no Firebase Storage, ".../o/pasta%2Ffoto.jpg?alt=media"). */
+function isImageUrl(href: string): boolean {
+  try {
+    return /\.(?:jpe?g|png|gif|webp|avif)$/i.test(new URL(href).pathname);
+  } catch {
+    return false;
+  }
+}
+
 interface LightboxImage {
   src: string;
   alt: string;
@@ -237,6 +246,10 @@ export class BlogDetailComponent implements OnInit, AfterViewInit, OnDestroy {
     const target = event.target as HTMLElement | null;
     const gallery = target?.closest<HTMLElement>('.post-gallery, .gallery');
     const item = target?.tagName === 'IMG' ? target : target?.closest('figure, .gallery-item');
+    if (!gallery && target?.tagName === 'IMG') {
+      this.openLinkedImage(event, target as HTMLImageElement);
+      return;
+    }
     if (!gallery || !item) return;
 
     const clicked = item.tagName === 'IMG' ? item as HTMLImageElement : item.querySelector('img');
@@ -250,6 +263,23 @@ export class BlogDetailComponent implements OnInit, AfterViewInit, OnDestroy {
       caption: this.captionFor(image)
     }));
     this.lightboxIndex = Math.max(0, images.indexOf(clicked));
+    this.lightboxOpen = true;
+  }
+
+  /**
+   * Foto avulsa com link para o próprio arquivo de imagem (como as antigas
+   * páginas de anexo do WordPress, ver fixAttachmentLinks): abre ampliada no
+   * lightbox em vez de sair do post para o arquivo.
+   */
+  private openLinkedImage(event: MouseEvent, image: HTMLImageElement) {
+    const link = image.closest('a');
+    if (!link || !isImageUrl(link.href)) return;
+    // Ctrl/Cmd+clique ou botão do meio: deixa o navegador abrir em outra aba.
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
+
+    event.preventDefault();
+    this.lightboxImages = [{ src: link.href, alt: image.alt || '', caption: this.captionFor(image) }];
+    this.lightboxIndex = 0;
     this.lightboxOpen = true;
   }
 
@@ -276,7 +306,8 @@ export class BlogDetailComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private captionFor(image: HTMLImageElement): string {
     const caption = image.closest('figure')?.querySelector('figcaption')
-      ?? image.closest('.gallery-item')?.querySelector('.gallery-caption');
+      ?? image.closest('.gallery-item')?.querySelector('.gallery-caption')
+      ?? image.closest('.wp-caption')?.querySelector('.wp-caption-text');
     return caption?.textContent?.trim() || '';
   }
 

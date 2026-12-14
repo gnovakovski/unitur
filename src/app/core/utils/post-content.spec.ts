@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractVideoEmbeds, normalizePostHtml, safeVideoEmbedUrl } from './post-content';
+import { extractVideoEmbeds, fixAttachmentLinks, normalizePostHtml, safeVideoEmbedUrl } from './post-content';
 
 describe('post-content', () => {
   it('aceita só embeds do YouTube e do Vimeo', () => {
@@ -27,5 +27,18 @@ describe('post-content', () => {
   it('converte texto puro legado em parágrafos', () => {
     expect(normalizePostHtml('Linha 1\nLinha 2\n\nSegundo & parágrafo'))
       .toBe('<p>Linha 1<br>Linha 2</p><p>Segundo &amp; parágrafo</p>');
+  });
+
+  it('troca o link da página de anexo do WordPress pela própria imagem', () => {
+    const img = '<img class="size-full" src="https://firebasestorage.googleapis.com/v0/b/x/o/blog-legacy%2F2018%2Ffoto.png?alt=media&amp;token=1" alt="">';
+    expect(fixAttachmentLinks('<p><a href="https://www.unitur.com.br/post/foto/" rel="attachment wp-att-6110">' + img + '</a></p>'))
+      .toBe('<p><a href="https://firebasestorage.googleapis.com/v0/b/x/o/blog-legacy%2F2018%2Ffoto.png?alt=media&amp;token=1" rel="attachment wp-att-6110">' + img + '</a></p>');
+    expect(fixAttachmentLinks('<a href="/blog/post/attachment/foto/">' + img + '</a>')).toContain('href="https://firebasestorage');
+    expect(fixAttachmentLinks('<a href="/?attachment_id=12"><img src="/a.jpg"></a>')).toBe('<a href="/a.jpg"><img src="/a.jpg"></a>');
+  });
+
+  it('mantém links de foto que não são de anexo', () => {
+    const html = '<a href="/roteiros-internacionais/italia/"><img src="/a.jpg"></a><a href="/post/foto/" rel="attachment">texto</a>';
+    expect(fixAttachmentLinks(html)).toBe(html);
   });
 });

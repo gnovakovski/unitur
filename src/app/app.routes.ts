@@ -200,6 +200,8 @@ export const routes: Routes = [
 
   {
     path: '**',
-    loadComponent: () => import('./features/not-found/not-found.component').then(m => m.NotFoundComponent)
+    loadComponent: () => import('./features/not-found/not-found.component').then(m => m.NotFoundComponent),
+    // Endereço desconhecido pode ser post antigo do WordPress (ver legacy-url.ts).
+    data: { legacyRedirect: true }
   }
 ];
