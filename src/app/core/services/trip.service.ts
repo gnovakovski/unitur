@@ -5,6 +5,7 @@ import { Trip } from '../models/trip.model';
 import { FirebaseService } from './firebase.service';
 import { BrowserStorageService } from './browser-storage.service';
 import { inferTripScope } from '../utils/trip-scope';
+import { applyDepartureSchedule } from '../utils/trip-departures';
 import { runSelectQuery } from '../utils/firestore-rest';
 import { environment } from '../../../environments/environment';
 
@@ -16,6 +17,9 @@ import { environment } from '../../../environments/environment';
  * hotéis, o que inclui, formas de pagamento, política de cancelamento e a
  * descrição longa —, que é ~90% do peso: a coleção inteira passa de 900 KB e
  * este índice fica em torno de 60 KB.
+ *
+ * `departures` entra (é pequeno) porque a data e o preço "a partir de" das
+ * viagens com saídas regulares saem dele (ver `applyDepartureSchedule`).
  */
 const TRIP_INDEX_FIELDS = [
   'id', 'title', 'slug', 'status', 'scope', 'tripType', 'menuIds', 'tagId', 'categoryId',
@@ -23,7 +27,7 @@ const TRIP_INDEX_FIELDS = [
   'mainImage', 'mainImagePosition', 'mainImageFit', 'mainImageRotation',
   'price', 'foreignPrice', 'foreignCurrency', 'foreignExchangeRate', 'uniturGroup',
   'availableSpots', 'showAvailableSpots', 'spiritualGuide', 'coordinator',
-  'featured', 'showOnHome', 'createdAt', 'updatedAt'
+  'featured', 'showOnHome', 'createdAt', 'updatedAt', 'departures'
 ] as const;
 
 export interface TripFilters {
@@ -128,7 +132,8 @@ export class TripService {
       of(filters?.light ? this.getLocalTripIndex() : this.getLocalTrips()),
       firestoreTrips$
     ).pipe(
-      map(trips => this.sortTrips(trips)),
+      // Saídas regulares: data e preço da próxima saída, antes de ordenar.
+      map(trips => this.sortTrips(trips.map(trip => applyDepartureSchedule(trip)))),
       map(trips => {
         const filtered = this.applyClientFilters(trips, filters);
         const page = filters?.page ?? 1;
@@ -277,7 +282,9 @@ export class TripService {
         this.catalogFresh = false;
         const trip = this.getLocalTrips().find(item => this.matchesSlug(item, normalized));
         return of(trip || null);
-      })
+      }),
+      // Saídas regulares: data e preço da próxima saída (página, reserva e JSON-LD).
+      map(trip => trip ? applyDepartureSchedule(trip) : trip)
     );
   }
 

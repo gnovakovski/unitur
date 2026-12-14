@@ -1,4 +1,4 @@
-import { TripAccommodation, TripDepartureGroup } from '../models/trip.model';
+import { Trip, TripAccommodation, TripDepartureGroup } from '../models/trip.model';
 import { formatForeignAmount, parseForeignAmount } from './currency-format';
 
 /**
@@ -139,6 +139,51 @@ export function departureOptions(groups: TripDepartureGroup[]): DepartureOption[
 export function lowestDeparturePrice(groups: TripDepartureGroup[]): number | null {
   const prices = groups.map(group => group.price).filter((price): price is number => !!price && price > 0);
   return prices.length ? Math.min(...prices) : null;
+}
+
+/** "2027-01-08" → 08/01/2027 ao meio-dia local (meio-dia: nenhum fuso muda o dia). */
+function dateFromIso(iso: string, addDays = 0): Date {
+  const [year, month, day] = iso.split('-').map(Number);
+  return new Date(year, month - 1, day + addDays, 12);
+}
+
+type DepartureScheduleFields = Pick<Trip, 'departures' | 'duration' | 'startDate' | 'endDate' | 'price' | 'foreignPrice' | 'foreignCurrency'>;
+
+/**
+ * Viagem com saídas regulares: a data (início e fim) e o preço "a partir de"
+ * passam a vir das saídas cadastradas, e não dos campos de data única do
+ * formulário. Com isso a ordenação das listagens, os cards, o painel de
+ * reserva e o JSON-LD acompanham o calendário sozinhos, sem a equipe ter de
+ * atualizar a viagem a cada saída que passa:
+ *  - início = próxima saída (ou a última, quando todas já passaram, para a
+ *    viagem ir para o fim da listagem junto com as encerradas);
+ *  - fim = início + duração;
+ *  - preço = o menor entre as faixas que ainda têm saída, na moeda da viagem
+ *    (`foreignPrice`) ou em reais (`price`) quando ela não tem moeda. Sem faixa
+ *    futura com preço, fica o valor cadastrado.
+ *
+ * Viagem sem saídas volta como está (o mesmo objeto).
+ */
+export function applyDepartureSchedule<T extends DepartureScheduleFields>(trip: T, today = todayIso()): T {
+  const groups = normalizeDepartureGroups(trip?.departures);
+  if (groups.length === 0) return trip;
+
+  const result = { ...trip };
+  const upcoming = upcomingDepartureGroups(groups, today);
+  const allDates = groups.flatMap(group => group.dates).sort();
+  const anchor = departureOptions(upcoming)[0]?.date || allDates[allDates.length - 1];
+  if (anchor) {
+    const days = Math.max(1, Math.round(Number(trip.duration) || 1));
+    result.startDate = dateFromIso(anchor);
+    result.endDate = dateFromIso(anchor, days - 1);
+  }
+
+  const lowest = lowestDeparturePrice(upcoming);
+  if (lowest) {
+    if (String(trip.foreignCurrency || '').trim()) result.foreignPrice = lowest;
+    else result.price = lowest;
+  }
+  return result;
 }
 
 /** Valor na moeda da viagem (`foreignCurrency`) ou em reais quando ela não tem moeda. */

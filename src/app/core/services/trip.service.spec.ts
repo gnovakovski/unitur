@@ -1,6 +1,6 @@
-import { firstValueFrom } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { setDoc } from 'firebase/firestore/lite';
+import { firstValueFrom, lastValueFrom } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getDocs, setDoc } from 'firebase/firestore/lite';
 import { TripService } from './trip.service';
 
 vi.mock('firebase/firestore/lite', () => ({
@@ -37,5 +37,34 @@ describe('TripService persistência do PDF', () => {
     await expect(firstValueFrom(service.updateTrip(123, { itineraryPdfUrl: 'https://storage.example/novo.pdf' }, true))).rejects.toThrow('permission-denied');
     await expect(firstValueFrom(service.createTrip({ title: 'Viagem' }, true))).rejects.toThrow('permission-denied');
     expect(storage.setItem).not.toHaveBeenCalled();
+  });
+});
+
+describe('TripService saídas regulares nas listagens', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('ordena pela próxima saída e não pela data digitada, que já passou', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2027, 0, 20, 12));
+    const unica = { id: 1, slug: 'unica', title: 'Data única', startDate: new Date(2027, 2, 1), duration: 5 };
+    const marrocos = {
+      id: 2, slug: 'marrocos', title: 'Marrocos', startDate: new Date(2027, 0, 8), duration: 9,
+      foreignCurrency: 'EUR', foreignPrice: 1680,
+      departures: [
+        { dates: ['2027-01-08', '2027-02-02'], price: 1680 },
+        { dates: ['2027-03-12'], price: 1780 }
+      ]
+    };
+    vi.mocked(getDocs).mockResolvedValue({ docs: [unica, marrocos].map(trip => ({ data: () => trip })) } as never);
+    const storage = { getItem: vi.fn(() => null), setItem: vi.fn() };
+    const service = new TripService({
+      firestore: {}, withTimeout: (promise: Promise<unknown>) => promise, normalizeDates: <T>(data: T) => data
+    } as never, storage as never);
+
+    const result = await lastValueFrom(service.getTrips());
+
+    expect(result.data.map(trip => trip.slug)).toEqual(['marrocos', 'unica']);
+    const next = result.data[0].startDate;
+    expect([next.getFullYear(), next.getMonth() + 1, next.getDate()]).toEqual([2027, 2, 2]);
   });
 });

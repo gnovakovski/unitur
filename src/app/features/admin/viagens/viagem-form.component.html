@@ -84,6 +84,9 @@
         <div class="af-field">
           <label class="af-label">Data de início <span class="af-label__required">*</span></label>
           <input class="af-control" type="date" formControlName="startDate">
+          @if (departureGroups.length > 0) {
+            <span class="af-hint">Com saídas regulares, o site usa a próxima saída no lugar desta data.</span>
+          }
         </div>
 
         <div class="af-field">
@@ -192,6 +195,9 @@
             <span class="af-hint">{{ exchangeRateText }}</span>
           } @else {
             <span class="af-hint">Selecione a moeda e informe o valor. O preço em reais é calculado automaticamente.</span>
+          }
+          @if (departureGroups.length > 0) {
+            <span class="af-hint">Com saídas regulares, o site mostra o menor preço das saídas que ainda vão acontecer.</span>
           }
         </div>
 
@@ -384,8 +390,8 @@
       </div>
       <p class="af-hint departures-intro">
         Para roteiros com várias datas de partida, como nos catálogos das operadoras. Preenchido, o site mostra a
-        tabela de saídas e preços, a hospedagem e a escolha da data no botão de reserva. Em branco, a viagem continua
-        com data única.
+        tabela de saídas e preços, a hospedagem e a escolha da data no botão de reserva, e a data e o preço "a partir
+        de" da viagem passam a seguir a próxima saída sozinhos. Em branco, a viagem continua com data única.
       </p>
 
       <div class="af-field">
